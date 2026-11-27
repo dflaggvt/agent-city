@@ -391,7 +391,7 @@ const ERR=[
     ['github','home','Comes home: the fix is ready for your review.']],end:'knock',msg:'Your coding agent opened a pull request. It’s ready for your review.'}
 ];
 let errT=6,errBusy=null;
-function runErrandFast(e){errBusy=e;let i=0;const go=()=>{if(i>=e.steps.length){finishErr(e);errBusy=null;return;}const [a,b]=e.steps[i++];bolt(byId[a],byId[b],hexA('#ff6bd6'),{mine:true});setTimeout(go,reduce?500:1000);};go();}
+function runErrandFast(e){errBusy=e;let i=0;const go=()=>{if(SLOW){errBusy=null;return;}if(i>=e.steps.length){finishErr(e);errBusy=null;return;}const [a,b]=e.steps[i++];bolt(byId[a],byId[b],hexA('#ff6bd6'),{mine:true});setTimeout(go,reduce?500:1000);};go();}
 function finishErr(e){if(e.end==='done'){byId.home.glow=1;byId.home.glowCol=DOORK.ck.rgb;return;}
   KNOCKS.unshift({e,at:Date.now()});if(KNOCKS.length>12)KNOCKS.pop();knockFlash=2.4;renderKnocks();if(panel.classList.contains('open')&&sel&&sel.id==='home')openPlace(byId.home);}
 function renderKnocks(){const n=document.getElementById('knockN');n.hidden=!KNOCKS.length;n.textContent=KNOCKS.length;}
@@ -427,7 +427,7 @@ function closePanel(){panel.classList.remove('open');panel.setAttribute('aria-hi
 const headH=(hue,label)=>`<div class="ph"><span class="chip" style="--h:${hue}"><i></i>${esc(label)}</span><button class="x" data-x aria-label="Close">×</button></div>`;
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(Math.round(n));
 function openPlace(p){sel=p;const D=DOORK[p.door];
-  if(p.id==='home'){openPanel(`${headH(D.hue,'The real world')}<h2>Your home</h2><p class="desc">${esc(p.desc)} When an agent hits a door it can’t finish behind, it comes back and knocks.</p><p class="desc" style="font-size:13px">${homeLine()}</p>
+  if(p.id==='home'){openPanel(`${headH(D.hue,'The real world')}<h2>Your home</h2><p class="desc">${esc(p.desc)}</p><p class="desc" style="font-size:13px">${homeLine()}</p>
     <form class="addr" id="addrF"><label for="addrI">Home address</label><div><input id="addrI" value="${esc(HOME.addr)}" autocomplete="street-address"><button class="btn" type="submit">Move home</button></div></form>
     <h3>At your door</h3>${KNOCKS.length?`<ul class="facts">${KNOCKS.map(k=>`<li><b>${esc(k.e.agent)}</b><br>${esc(k.e.msg)}</li>`).join('')}</ul>`:'<p class="desc">No knocks yet. Your agents will knock when they need you.</p>'}
     <div><button class="btn pri" data-slow>Watch one in slow motion</button></div>
@@ -459,7 +459,7 @@ levelsEl.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(b
 const LEGK=['boom','ck','hand','look','open','gate','dark','home'];
 function renderLegend(){const head=isPhone()?`<button class="ttl" data-leg aria-expanded="${legendEl.classList.contains('open')}">Doors<span class="chev">▾</span></button>`:`<span class="ttl">Doors</span>`;
   legendEl.innerHTML=head+`<div class="lb">${LEGK.map(k=>`<div class="row"><i style="background:${DOORK[k].hue}${k==='dark'?';border:1px solid #8a8fae':''}"></i><span>${esc(DOORK[k].line)}</span></div>`).join('')}
-  <span>Each arc is an agent at work, and its spark shows which way it’s going. Routes glow brighter the more agents use them. GitHub’s traffic is measured. Other rates are estimates, slowed so quiet places still show.</span><span>Drag to move. Scroll or pinch to zoom. Right-drag or two fingers to tilt and turn.</span><span>Map © OpenStreetMap contributors, © CARTO. Your address and nearby places are looked up on OpenStreetMap.</span></div>`;}
+  <span>Each arc is an agent at work, and its spark shows which way it’s going. Routes glow brighter the more agents use them. GitHub’s traffic is measured. Other rates are estimates, slowed so quiet places still show.</span>${mapFailed?'<span>Tap a glowing place to see what agents can do there.</span><span>Your address and nearby places are looked up on OpenStreetMap.</span>':'<span>Drag to move. Scroll or pinch to zoom. Right-drag or two fingers to tilt and turn.</span><span>Map © OpenStreetMap contributors, © CARTO. Your address and nearby places are looked up on OpenStreetMap.</span>'}</div>`;}
 legendEl.addEventListener('click',e=>{if(e.target.closest('[data-leg]')){legendEl.classList.toggle('open');renderLegend();}});
 
 /* ---------- drawing ---------- */
@@ -524,7 +524,7 @@ function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,
   for(const k of LVK){if(focus!=='all'&&focus!==k)continue;const p=proj(-250,40,LV[k].z);if(!p||p[0]<40||p[0]>W-40||p[1]<20||p[1]>H-20)continue;
     pill(LV[k].n.toUpperCase(),p[0],p[1],{fg:LV[k].hue,font:'600 11px "Space Grotesk", system-ui, sans-serif',border:'rgba(170,176,255,.3)'});}
   const zoomed=focus!=='all';
-  if(zoomed||W>900){for(const k in ISLES){if(focus!=='all'&&focus!=='sky')continue;const I=ISLES[k];const p=proj(I.x,I.y,LV.sky.z+28);if(p)pill(I.n,p[0],p[1],{fg:'#cdd6ff',bg:'rgba(20,24,60,.55)',font:'500 10.5px Inter, system-ui, sans-serif'});}
+  if(zoomed||W>900){for(const k in ISLES){if(focus!=='all'&&focus!=='sky')continue;const I=ISLES[k];const p=proj(I.x,I.y,LV.sky.z+62);if(p)pill(I.n,p[0],p[1],{fg:'#cdd6ff',bg:'rgba(20,24,60,.55)',font:'500 10.5px Inter, system-ui, sans-serif'});}
     for(const k in HOODS){const I=HOODS[k];if(I.lv!=='under'||(focus!=='all'&&focus!=='under'))continue;const p=proj(I.x,I.y+26,LV.under.z);if(p)pill(I.n,p[0],p[1],{fg:'#bfe8ff',bg:'rgba(20,16,30,.5)',font:'500 10.5px Inter, system-ui, sans-serif'});}}
   for(const o of SC){const p=o.p;const show=(sel&&sel.id===p.id)||(hover&&hover.id===p.id)||p.id==='home'||(zoomed&&focus===p.lv)||(!zoomed&&(p.t>200||p.door==='maker'));if(!show)continue;
     pill(p.id==='home'?'Your home':p.name,o.x,o.y-o.r-12,{dot:DOORK[p.door].hue,fg:sel&&sel.id===p.id?'#ffe6bf':'#eef0ff'});}
@@ -608,7 +608,7 @@ async function anchorPlaces(){for(const id in CAT){const p=byId[id];p.anchor=nul
 const STYLES=['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json','https://tiles.openfreemap.org/styles/positron'];
 let styleI=0;
 function fallbackStyle(){if(styleI>0||!map)return;styleI=1;mapEl.classList.add('inv');try{map.setStyle(STYLES[1]);}catch(e){}}
-function mapFail(t){mapFailed=true;map=null;mapEl.style.display='none';hookFallbackInput();note(t,true,true);}
+function mapFail(t){mapFailed=true;map=null;mapEl.style.display='none';hookFallbackInput();note(t,true,true);renderLegend();}
 function initMap(){if(typeof maplibregl==='undefined'||!maplibregl.Map){mapFail('The street map couldn’t load, so you’re seeing the agent layer without your streets. It needs an internet connection.');return;}
   try{map=new maplibregl.Map({container:'map',style:STYLES[0],center:[HOME.lng,HOME.lat],zoom:isPhone()?12.1:12.7,pitch:72,bearing:-20,maxPitch:78,attributionControl:{compact:true}});}
   catch(e){mapFail('This browser couldn’t start the 3D street map (it needs WebGL), so you’re seeing the agent layer without your streets.');return;}
