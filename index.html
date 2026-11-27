@@ -298,7 +298,13 @@ const WSUM=TARGETS.reduce((s,p)=>s+p.w,0);
 const HOME_ADDRESS='1595 Old Orchard Street, West Harrison, NY';
 const M_PER=9; // one layout unit is 9 metres
 const HOME={lng:-73.7375,lat:41.0475,match:'pending',label:'',addr:HOME_ADDRESS}; // a starting guess near West Harrison until the address lookup answers
-let focus='all',map=null,MAT=null,useMat=false,zS=1,wC=1,ppm=.1,pitchS=.8,mapReady=false;
+let focus='all',map=null,MAT=null,useMat=false,zS=1,wC=1,ppm=.1,pitchS=.8,mapReady=false,styleOk=false,mapFailed=false;
+// when the street map can't start (no WebGL), the agent layer is drawn with its own simple camera
+const FB={zc:100,s:1,tzc:100,ts:1};const FBV={all:[100,1],makers:[300,1.05],sky:[150,1.15],street:[0,1.45],under:[-110,1.2]};
+function fbTo(k){const v=FBV[k]||FBV.all;FB.tzc=v[0];FB.ts=v[1];}
+function fbRaw(x,y,z,f){const P=1.05,cy=y*Math.cos(P)-z*Math.sin(P),cz=900-(y*Math.sin(P)+z*Math.cos(P));if(cz<60)return null;return [x*f/cz,cy*f/cz,cz];}
+function fbProj(x,y,z){const f=900*FB.s*Math.min(W,H*1.1)/820;const o=fbRaw(0,0,FB.zc,f),q=fbRaw(x,y,z,f);if(!o||!q)return null;
+  return [W/2+q[0]-o[0],H*.52+q[1]-o[1],FB.s*clamp(900/q[2],.35,3)*.9,q[2]];}
 const mapEl=document.getElementById('map');
 const cosL=()=>Math.cos(HOME.lat*Math.PI/180);
 function toLL(x,y){return [HOME.lng+x*M_PER/(111320*cosL()),HOME.lat-y*M_PER/111320];}
@@ -311,12 +317,12 @@ function setupView(){if(!map)return;const z=map.getZoom();zS=clamp(Math.pow(2,(z
   useMat=false;if(MAT){try{const q=projMat(0,0,0);if(q&&Math.hypot(q[0]-a.x,q[1]-a.y)<4)useMat=true;}catch(e){}}
   if(useMat){const c=map.getCenter();const f=fromLL(c.lng,c.lat);const q=projMat(f[0],f[1],0);wC=q?q[2]:1;}}
 // true 3D from the map's own camera when it's available, otherwise lift points straight up by their height
-function proj(x,y,z){if(!map)return null;
+function proj(x,y,z){if(!map)return mapFailed?fbProj(x,y,z):null;
   if(useMat){const q=projMat(x,y,z);if(!q)return null;return [q[0],q[1],zS*clamp(wC/q[2],.35,3),q[2]];}
   const g=map.project(toLL(x,y));return [g.x,g.y-z*M_PER*ppm*pitchS,zS,1e6-g.y];}
 const LVVIEW={all:{zoom:12.7,ph:12.1,pitch:72},makers:{zoom:12.5,ph:11.9,pitch:74},sky:{zoom:13,ph:12.4,pitch:72},street:{zoom:14.3,ph:13.7,pitch:55},under:{zoom:13.2,ph:12.6,pitch:40}};
 function mapDim(k){mapEl.style.opacity=k==='under'?'.3':(k==='makers'||k==='sky')?'.65':'1';}
-function goLevel(k,o){focus=k;renderLevels();renderLegend();mapDim(k);
+function goLevel(k,o){focus=k;renderLevels();renderLegend();mapDim(k);fbTo(k);
   if(!map)return;const v=LVVIEW[k];map.easeTo(Object.assign({center:[HOME.lng,HOME.lat],zoom:isPhone()?v.ph:v.zoom,pitch:v.pitch,duration:reduce?0:1400},o||{}));}
 const LVORDER=['makers','sky','street','under'];
 function stepLevel(d){const i=focus==='all'?2:LVORDER.indexOf(focus);const j=clamp(i+(d>0?-1:1),0,3);goLevel(LVORDER[j]);}
@@ -398,7 +404,7 @@ function slowPicker(){closePanel();document.body.classList.add('capping');capEl.
 function slowStart(e){SLOW={e,i:0,t:0};slowStep();}
 function slowStep(){const S=SLOW;const [a,b,txt]=S.e.steps[S.i];const A=byId[a],Bp=byId[b];
   bolt(A,Bp,hexA('#ff6bd6'),{mine:true,slow:2.2,life:4.6});
-  focus=Bp.lv;renderLevels();mapDim(Bp.lv);if(map){const v=LVVIEW[Bp.lv];map.easeTo({center:toLL((A.x+Bp.x)/2,(A.y+Bp.y)/2),zoom:(isPhone()?v.ph:v.zoom)-.3,pitch:Bp.lv==='under'?48:66,duration:reduce?0:1600});}
+  focus=Bp.lv;renderLevels();mapDim(Bp.lv);fbTo(Bp.lv);if(map){const v=LVVIEW[Bp.lv];map.easeTo({center:toLL((A.x+Bp.x)/2,(A.y+Bp.y)/2),zoom:(isPhone()?v.ph:v.zoom)-.3,pitch:Bp.lv==='under'?48:66,duration:reduce?0:1600});}
   const src=SRC[b];const last=S.i===S.e.steps.length-1;
   capEl.hidden=false;document.body.classList.add('capping');
   capEl.innerHTML=`<div class="dots">${S.e.steps.map((_,i)=>`<i class="${i<=S.i?'on':''}"></i>`).join('')}</div>
@@ -466,10 +472,12 @@ let clock=0;const SC=[];
 function arcPts(A,B,lift,prog,n){n=n||18;const pts=[];const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy);const up=Math.max(20,L*lift);
   for(let i=0;i<=n;i++){const u=i/n*prog;const q=proj(A.x+dx*u,A.y+dy*u,A.z+(B.z-A.z)*u+Math.sin(u*Math.PI)*up);if(q)pts.push(q);}return pts;}
 function strokePts(pts){if(pts.length<2)return;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.stroke();}
-function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);if(!map)return;
+function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);if(!map&&!mapFailed)return;
   // a night veil at the top so the levels above the street read against the map
   const veil=ctx.createLinearGradient(0,0,0,H);veil.addColorStop(0,'rgba(5,6,18,.6)');veil.addColorStop(.5,'rgba(5,6,18,.12)');veil.addColorStop(1,'rgba(5,6,18,0)');ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
   for(const [sx,sy,s] of STARS){ctx.fillStyle=`rgba(230,232,255,${(.1+.35*s*(.6+.4*Math.sin(clock*.7+s*30)))*(1-sy*1.2)})`;ctx.fillRect(sx*W,sy*H*.5,1.1+s,1.1+s);}
+  // no street map: the town's lights stand in for the streets
+  if(!map){const aS=levelAlpha('street');for(const [x,y,b] of STREET){const p=proj(x,y,0);if(!p)continue;ctx.fillStyle=`rgba(255,198,109,${.32*b*aS})`;const r=Math.max(.8,p[2]*1.4);ctx.fillRect(p[0]-r/2,p[1]-r/2,r,r);}}
   // the plumbing: a dim grid under the street
   const aU=levelAlpha('under');
   drawPlane(LV.under.z,[6,14,30],focus==='under'?.55:.18);
@@ -524,7 +532,7 @@ function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,
 }
 
 /* ---------- loop ---------- */
-function update(dt){clock+=dt;
+function update(dt){clock+=dt;const ek=1-Math.exp(-dt*3);FB.zc+=(FB.tzc-FB.zc)*ek;FB.s+=(FB.ts-FB.s)*ek;
   if(!SLOW)spawn(dt);
   for(let i=BOLTS.length-1;i>=0;i--){const b=BOLTS[i];b.t+=dt;if(!b.arrived&&b.t>=b.travel){b.arrived=true;b.b.hit=1;}if(b.t>b.life)BOLTS.splice(i,1);}
   const dk=Math.exp(-dt/25);hmax*=dk;if(hmax<1)hmax=1;for(const [key,h] of HEAT)HEAT.set(key,h*dk);
@@ -536,7 +544,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);d
 
 /* ---------- small helpers ---------- */
 const noteEl=document.getElementById('mapNote');let noteT=0;
-function note(t,keep){noteEl.textContent=t;noteEl.hidden=!t;clearTimeout(noteT);if(t&&!keep)noteT=setTimeout(()=>{noteEl.hidden=true;},9000);}
+function note(t,keep,force){if(mapFailed&&!force)return;noteEl.textContent=t;noteEl.hidden=!t;clearTimeout(noteT);if(t&&!keep)noteT=setTimeout(()=>{noteEl.hidden=true;},9000);}
 function cacheGet(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -547,19 +555,19 @@ function homeLine(){const L=esc(HOME.label||HOME.addr);
     HOME.match==='area'?`That street wasn’t found, so your home sits in the middle of ${L}.`:HOME.match==='failed'?'The address lookup didn’t answer, so your home is only roughly placed near West Harrison.':'Looking up your address on OpenStreetMap…';}
 function refreshHome(){if(panel.classList.contains('open')&&sel&&sel.id==='home')openPlace(byId.home);}
 async function geocode(addr){HOME.addr=addr;HOME.match='pending';refreshHome();note('Finding your home on the map…',true);
-  const ck='ac-geo-'+addr.toLowerCase();let g=cacheGet(ck);
+  const ck='ac-geo2-'+addr.toLowerCase();const typed=(addr.split(',')[1]||'').trim();let g=cacheGet(ck);
   if(!g){const rest=addr.replace(/^\s*\d+[a-z]?\s+/i,'');const town=addr.split(',').slice(1).join(',').trim();
     const tries=[['exact',addr],['street',rest],['area',town||addr]];
     for(let i=0;i<tries.length&&!g;i++){const [m,q]=tries[i];if(i)await sleep(1100); // OpenStreetMap's lookup asks for one request a second at most
       try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=us&q='+encodeURIComponent(q),{headers:{Accept:'application/json'}});
         if(!r.ok)continue;const j=await r.json();const h=j&&j[0];if(!h)continue;
         const ad=h.address||{};let match=m;if(m==='exact'&&!ad.house_number)match='street';
-        const label=match==='exact'?[[ad.house_number,ad.road].filter(Boolean).join(' '),ad.hamlet||ad.village||ad.town||ad.city].filter(Boolean).join(', '):
-          match==='street'?[ad.road,ad.hamlet||ad.village||ad.town||ad.city].filter(Boolean).join(', '):String(h.display_name||q).split(',').slice(0,2).join(',');
+        const twn=typed||ad.hamlet||ad.village||ad.town||ad.city;const label=match==='exact'?[[ad.house_number,ad.road].filter(Boolean).join(' '),twn].filter(Boolean).join(', '):
+          match==='street'?[ad.road,twn].filter(Boolean).join(', '):String(h.display_name||q).split(',').slice(0,2).join(',');
         g={lat:+h.lat,lng:+h.lon,match,label:label||q};}catch(e){}
       if(!g){try{ // a second OpenStreetMap lookup, Photon, in case the first one turns this page away
         const r=await fetch('https://photon.komoot.io/api/?limit=1&lat='+HOME.lat+'&lon='+HOME.lng+'&q='+encodeURIComponent(q));if(r.ok){const j=await r.json();const f=j&&j.features&&j.features[0];
-        if(f){const pr=f.properties||{};let match=m;if(m==='exact'&&!pr.housenumber)match='street';const town=pr.district||pr.locality||pr.city||pr.county;
+        if(f){const pr=f.properties||{};let match=m;if(m==='exact'&&!pr.housenumber)match='street';const town=typed||pr.district||pr.locality||pr.city||pr.county;
           const label=match==='exact'?[[pr.housenumber,pr.street].filter(Boolean).join(' '),town].filter(Boolean).join(', '):match==='street'?[pr.street||pr.name,town].filter(Boolean).join(', '):[pr.name,pr.state].filter(Boolean).join(', ');
           g={lat:+f.geometry.coordinates[1],lng:+f.geometry.coordinates[0],match,label:label||q};}}}catch(e){}}}
     if(g)cacheSet(ck,g);}
@@ -599,13 +607,14 @@ async function anchorPlaces(){for(const id in CAT){const p=byId[id];p.anchor=nul
 const STYLES=['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json','https://tiles.openfreemap.org/styles/positron'];
 let styleI=0;
 function fallbackStyle(){if(styleI>0||!map)return;styleI=1;mapEl.classList.add('inv');try{map.setStyle(STYLES[1]);}catch(e){}}
-function initMap(){if(typeof maplibregl==='undefined'||!maplibregl.Map){note('The street map couldn’t load. It needs an internet connection, so open this page while you’re online.',true);return;}
+function mapFail(t){mapFailed=true;map=null;mapEl.style.display='none';hookFallbackInput();note(t,true,true);}
+function initMap(){if(typeof maplibregl==='undefined'||!maplibregl.Map){mapFail('The street map couldn’t load, so you’re seeing the agent layer without your streets. It needs an internet connection.');return;}
   try{map=new maplibregl.Map({container:'map',style:STYLES[0],center:[HOME.lng,HOME.lat],zoom:isPhone()?12.1:12.7,pitch:72,bearing:-20,maxPitch:78,attributionControl:{compact:true}});}
-  catch(e){map=null;note('The street map couldn’t start in this browser.',true);return;}
-  map.on('style.load',addLayers);
+  catch(e){mapFail('This browser couldn’t start the 3D street map (it needs WebGL), so you’re seeing the agent layer without your streets.');return;}
+  map.on('style.load',()=>{styleOk=true;addLayers();});
   map.on('load',()=>{mapReady=true;});
-  map.on('error',()=>{if(!mapReady)fallbackStyle();});
-  setTimeout(()=>{if(!mapReady)fallbackStyle();},9000);
+  map.on('error',()=>{if(!styleOk)fallbackStyle();});
+  setTimeout(()=>{if(!styleOk)fallbackStyle();},9000);
   map.on('click',e=>{const p=pickAt(e.point.x,e.point.y);if(p)openPlace(p);else if(panel.classList.contains('open'))closePanel();});
   map.on('mousemove',e=>{hoverPt=[e.point.x,e.point.y];hover=pickAt(e.point.x,e.point.y);map.getCanvas().style.cursor=hover?'pointer':'';});
   map.on('mouseout',()=>{hover=null;});}
@@ -619,6 +628,8 @@ function addLayers(){
 
 /* ---------- input ---------- */
 let hover=null,hoverPt=[0,0];
+function hookFallbackInput(){document.addEventListener('click',e=>{if(e.target.closest('button,a,input,form,.panel,.cap,.levels,.legend,.top'))return;const p=pickAt(e.clientX,e.clientY);if(p)openPlace(p);else if(panel.classList.contains('open'))closePanel();});
+  document.addEventListener('mousemove',e=>{hoverPt=[e.clientX,e.clientY];hover=e.target.closest('button,.panel,.cap,.levels,.legend,.top')?null:pickAt(e.clientX,e.clientY);document.body.style.cursor=hover?'pointer':'';});}
 function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=window.innerWidth;H=window.innerHeight;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);}
 function pickAt(x,y){let best=null,bd=1e9;for(const o of SC){if(levelAlpha(o.p.lv)<.5)continue;const d=(o.x-x)**2+(o.y-y)**2;if(d<o.r*o.r&&d<bd){bd=d;best=o.p;}}return best;}
 window.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;
