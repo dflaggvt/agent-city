@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agent City Map</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* One night look on purpose: the city seen from above after dark. Glass controls float at the edges. */
+:root{
+  --night:#05060f;--glass:rgba(14,15,34,.8);--glass-hi:rgba(34,34,72,.92);--line:rgba(170,176,255,.18);
+  --text:#eef0ff;--muted:#a9acd2;--faint:#73779e;--amber:#ffc66d;--mine:#ff6bd6;
+  --f-d:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;--f-b:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--text);font-family:var(--f-b);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#map{position:fixed;inset:0;z-index:0;background:var(--night);transition:opacity .6s}
+#map.inv canvas{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.92)}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:1}
+.maplibregl-ctrl-attrib{background:rgba(14,15,34,.8)!important;color:var(--muted)!important}.maplibregl-ctrl-attrib a{color:#cdd0f0!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
+.status{border-radius:12px;padding:8px 12px;font-size:12.5px;color:var(--text);max-width:420px;line-height:1.4}
+.addr{display:flex;flex-direction:column;gap:6px}.addr label{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.addr div{display:flex;gap:6px}.addr input{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}
+.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 40px rgba(0,0,8,.5)}
+.top{position:fixed;z-index:5;pointer-events:none;top:calc(14px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;max-width:calc(100% - 32px)}
+.top>*{pointer-events:auto}
+.brand{font-family:var(--f-d);font-weight:700;font-size:18px;text-shadow:0 2px 12px #000;display:flex;align-items:center;gap:10px}
+.brand small{font-family:var(--f-b);font-weight:500;font-size:12px;color:var(--muted)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--glass);border-radius:999px;padding:8px 13px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{background:var(--glass-hi)}
+.btn.pri{background:var(--amber);color:#1d1306;border-color:transparent}
+.btn .badge{background:var(--mine);color:#2a0820;border-radius:999px;font-size:11px;padding:0 6px;min-width:18px;text-align:center}
+.levels{position:fixed;z-index:5;right:max(16px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;border-radius:18px;transition:right .38s cubic-bezier(.2,.8,.2,1)}
+.levels button{border:0;background:none;border-radius:12px;padding:8px 12px;font-size:13px;text-align:left;color:var(--muted);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.levels button:hover{color:var(--text)}
+.levels button[aria-pressed="true"]{background:var(--glass-hi);color:var(--text);box-shadow:inset 0 0 0 1px rgba(255,198,109,.35)}
+.levels i{width:9px;height:9px;border-radius:50%;flex:none}
+.levels .arr{justify-content:center;font-size:14px;color:var(--text)}
+body.panel-open .levels{right:calc(max(16px,env(safe-area-inset-right,0px)) + 376px)}
+.legend{position:fixed;z-index:4;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));border-radius:16px;padding:11px 13px;max-width:280px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.legend .ttl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text);background:none;border:0;padding:0;text-align:left;display:flex;justify-content:space-between;gap:8px}
+.legend .row{display:flex;align-items:center;gap:8px}
+.legend .row i{width:9px;height:9px;border-radius:50%;flex:none}
+.legend .lb{display:flex;flex-direction:column;gap:6px}
+.legend .chev{display:none}
+.panel{position:fixed;z-index:6;top:calc(14px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:360px;border-radius:20px;padding:18px;overflow-y:auto;overscroll-behavior:contain;transform:translateX(calc(100% + 40px));transition:transform .38s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:12px}
+.panel.open{transform:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--h);box-shadow:0 0 8px var(--h)}
+.x{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.04);display:grid;place-items:center;font-size:18px;line-height:1}
+.panel h2{margin:0;font-family:var(--f-d);font-weight:600;font-size:24px;line-height:1.15}
+.panel h3{margin:6px 0 0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.desc{margin:0;color:var(--muted);line-height:1.55;font-size:14px}
+.door{margin:0;font-size:14px;line-height:1.45;border-left:3px solid var(--h);padding:4px 0 4px 10px;background:linear-gradient(90deg,color-mix(in srgb,var(--h) 15%,transparent),transparent)}
+.door b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--h);margin-bottom:2px}
+.facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.facts li{font-size:13px;line-height:1.45}
+.facts .s{display:block;font-size:11px;color:var(--faint);margin-top:2px}
+.facts a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.facts .lk{display:block;background:none;border:0;padding:0;font-weight:600;font-size:13px;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.mix{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mix li{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;font-size:13px}
+.bar{height:6px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;background:var(--h)}
+.note{font-size:11px;color:var(--faint);margin:0;line-height:1.5}
+.cap{position:fixed;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(460px,calc(100% - 32px));border-radius:18px;padding:15px 16px;display:flex;flex-direction:column;gap:9px}
+.cap .step{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
+.cap h4{margin:0;font-family:var(--f-d);font-size:19px;font-weight:600}
+.cap p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+.cap .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.cap .dots{display:flex;gap:5px}.cap .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}.cap .dots i.on{background:var(--amber)}
+.cap .s{font-size:11px;color:var(--faint)}.cap .s a{color:var(--muted)}
+.cap .pick{display:flex;flex-direction:column;gap:6px}
+.cap .pick button{text-align:left;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:12px;padding:9px 12px;font-size:13px}
+.cap .pick button:hover{background:rgba(255,255,255,.09)}
+.cap .pick b{display:block;font-size:14px}
+.cap .pick span{color:var(--muted)}
+body.capping .legend{display:none}
+@media (max-width:760px){
+  .levels{top:auto;transform:none;bottom:calc(40px + env(safe-area-inset-bottom,0px));right:max(16px,env(safe-area-inset-right,0px))}
+  .levels .nm{display:none}.levels button{padding:9px 10px}
+  .legend{max-width:58vw;padding:9px 12px}
+  .legend .chev{display:inline}
+  .legend:not(.open) .lb{display:none}
+  .panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:66%;border-radius:20px 20px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));transform:translateY(105%)}
+  .panel.open{transform:none}
+  body.panel-open .levels,body.panel-open .legend{display:none}
+  body.panel-open .levels{right:max(16px,env(safe-area-inset-right,0px))}
+  .cap{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  body.capping .levels{display:none}
+}
+@media (prefers-reduced-motion:reduce){.panel,.levels{transition:none}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Street map around your home. Drag to move, scroll or pinch to zoom, and right-drag or use two fingers to tilt and turn."></div>
+<canvas id="c" aria-hidden="true"></canvas>
+<header class="top">
+  <div class="brand">Agent City <small>the agent layer over your street</small></div>
+  <div class="acts">
+    <button class="btn pri" id="slowBtn">Watch one in slow motion</button>
+    <button class="btn" id="homeBtn">Your home <span class="badge" id="knockN" hidden>0</span></button>
+  </div>
+  <div class="status glass" id="mapNote" role="status" hidden></div>
+</header>
+<nav class="levels glass" id="levels" aria-label="Levels"></nav>
+<div class="legend glass" id="legend"></div>
+<aside class="panel glass" id="panel" aria-label="Details" aria-hidden="true"></aside>
+<div class="cap glass" id="cap" hidden></div>
+
+<script>
+(function(){
+"use strict";
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,DPR=1;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function hsh(a,b,c){const x=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return x-Math.floor(x);}
+const hexA=h=>{const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255];};
+const rgba=(a,al)=>`rgba(${a[0]|0},${a[1]|0},${a[2]|0},${al})`;
+const safeUrl=u=>/^https:\/\/[a-z0-9.-]+\//i.test(u)?u:'#';
+const isPhone=()=>W<760;
+
+/* ---------- levels: each one means a layer ---------- */
+const LV={
+  makers:{n:'Makers',z:300,hue:'#e7e9ff',blurb:'Where agents come from. Each maker’s star sends its agents down into the city.'},
+  sky:{n:'The cloud',z:150,hue:'#9fb7ff',blurb:'Internet-native places with no front door on any street: code, design, online shops, music and everyday tools.'},
+  street:{n:'The real world',z:0,hue:'#ffc66d',blurb:'Your real streets, on an OpenStreetMap map. Rides, food, hotels and things to do are pinned at real places near you, and your home is here too.'},
+  under:{n:'The plumbing',z:-110,hue:'#6fd2ff',blurb:'Underneath it all: payments, the shared standard agents plug into, sign-ins and your data.'}
+};
+const LVK=['makers','sky','street','under'];
+
+/* ---------- what each place's door lets agents do ---------- */
+const DOORK={
+  boom:{n:'Boomtown',line:'Agents work here all day',hue:'#b49bff'},
+  ck:{n:'Agents can buy',line:'Agents can buy here',hue:'#6ff2b4'},
+  hand:{n:'Over to you',line:'Agents find it, you finish',hue:'#ffb35c'},
+  look:{n:'Window shopping',line:'Agents can search here',hue:'#8fa3d8'},
+  open:{n:'Gate open',line:'Payment gate already open',hue:'#6ff2b4'},
+  gate:{n:'Gate going up',line:'Payment gate being built',hue:'#ffd36b'},
+  dark:{n:'Dark door',line:'No way in for agents yet',hue:'#5d6280'},
+  hub:{n:'Shared hub',line:'Shared hub or standard',hue:'#cfd3f2'},
+  maker:{n:'Maker',line:'Where agents come from',hue:'#e7e9ff'},
+  home:{n:'Your home',line:'Where your agents live',hue:'#ff6bd6'}
+};
+for(const k in DOORK)DOORK[k].rgb=hexA(DOORK[k].hue);
+
+/* ---------- places: real companies, a few clearly marked concepts ---------- */
+// t = estimated agent visits per hour at Nov 2026 (GitHub is measured pull requests per hour). Same figures as the first Agent City page.
+const PL=[];const byId={};
+function L(id,name,lv,x,y,door,t,desc,isle){const p={id,name,lv,x,y,z:LV[lv].z,door,t,desc,isle,idx:PL.length};PL.push(p);byId[id]=p;return p;}
+// makers, in a ring of stars
+const MK=[['openai','OpenAI','Makes ChatGPT agent and Codex.'],['anthropic','Anthropic','Makes Claude, and open-sourced the Model Context Protocol.'],['google','Google','Makes Jules, a coding agent.'],['microsoft','Microsoft','Owns GitHub, home of the Copilot coding agent, and makes Copilot Studio.'],['cognition','Cognition','Makes Devin, an AI software engineer.'],['anysphere','Anysphere','Makes Cursor, whose background agent opens pull requests.'],['perplexity','Perplexity','Makes the Perplexity assistant.'],['mistral','Mistral AI','Makes Mistral’s assistant.'],['ibm','IBM','Makes watsonx Orchestrate.']];
+MK.forEach(([id,n,d],i)=>{const a=i/MK.length*Math.PI*2;L(id,n,'makers',Math.cos(a)*170,Math.sin(a)*170,'maker',0,d,'Makers');});
+// the cloud
+L('github','GitHub','sky',-190,-60,'boom',6252,'Where code lives. Coding agents open pull requests here around the clock.','Code & design');
+L('figma','Figma','sky',-140,-100,'boom',1228,'Design files and code.','Code & design');
+L('canva','Canva','sky',-140,-25,'boom',49,'Design for everyone.','Code & design');
+L('etsy','Etsy','sky',140,-130,'ck',70,'Handmade and vintage goods.','Online shops');
+L('shopify','Shopify stores','sky',185,-150,'ck',537,'Over a million online stores run on Shopify.','Online shops');
+L('skims','SKIMS','sky',215,-110,'dark',0,'A Shopify brand.','Online shops');
+L('glossier','Glossier','sky',225,-140,'dark',0,'A Shopify brand.','Online shops');
+L('vuori','Vuori','sky',205,-178,'dark',0,'A Shopify brand.','Online shops');
+L('spanx','Spanx','sky',165,-100,'dark',0,'A Shopify brand.','Online shops');
+L('coursera','Coursera','sky',40,160,'look',11,'Online courses.','Learn & listen');
+L('spotify','Spotify','sky',95,140,'look',261,'Music and podcasts.','Learn & listen');
+L('search','Search','sky',-25,-35,'hub',70,'A concept hub for the mockup: the first stop for agents that need to find something. No single company.','Everyday tools');
+L('email','Email','sky',20,-45,'hub',14,'A concept hub for the mockup: where confirmations and receipts land. No single company.','Everyday tools');
+L('calendar','Calendar','sky',28,5,'hub',10,'A concept hub for the mockup: trips, dinners and meetings land in your day. No single company.','Everyday tools');
+L('maps','Maps','sky',-25,15,'hub',9,'A concept hub for the mockup: routes, distances and opening hours. No single company.','Everyday tools');
+// the real world
+L('home','Your home','street',0,0,'home',0,'Where your own agents live. They come back here, and knock when they need you.','Your street');
+L('uber','Uber','street',85,-85,'hand',24,'Rides.','Getting around');
+L('doordash','DoorDash','street',-40,-170,'hand',13,'Food delivery.','Food & groceries');
+L('instacart','Instacart','street',20,-195,'ck',9,'Groceries.','Food & groceries');
+L('target','Target','street',70,-150,'ck',10,'Stores across the US, plus pickup and delivery.','Food & groceries');
+L('opentable','OpenTable','street',-100,-150,'dark',7,'Restaurant reservations.','Food & groceries');
+L('thefork','TheFork','street',-135,-200,'dark',0,'Restaurant bookings.','Food & groceries');
+L('booking','Booking.com','street',175,-25,'look',21,'Hotels and stays.','Trips & stays');
+L('expedia','Expedia','street',210,10,'look',9,'Travel booking.','Trips & stays');
+L('tripadvisor','Tripadvisor','street',160,35,'hand',10,'Reviews and hotel deals.','Trips & stays');
+L('priceline','Priceline','street',235,-45,'dark',1,'Flights, hotels and cars.','Trips & stays');
+L('hipcamp','Hipcamp','street',245,70,'dark',3,'Campsites.','Trips & stays');
+L('zillow','Zillow','street',-185,15,'hand',22,'Homes to buy and rent.','Homes & help');
+L('thumbtack','Thumbtack','street',-150,65,'look',2,'Local pros for home jobs.','Homes & help');
+L('stubhub','StubHub','street',40,165,'look',1,'Event tickets.','Out & about');
+L('alltrails','AllTrails','street',120,175,'hand',2,'Hiking trails.','Out & about');
+L('peloton','Peloton','street',-60,145,'look',3,'Fitness.','Out & about');
+// the plumbing
+L('stripe','Stripe','under',45,-35,'open',386,'Payments company behind Instant Checkout in ChatGPT.','Payments');
+L('checkoutcom','Checkout.com','under',115,-50,'open',1,'Payments processor.','Payments');
+L('visa','Visa','under',85,-75,'gate',19,'Card network.','Payments');
+L('mastercard','Mastercard','under',95,-15,'gate',9,'Card network.','Payments');
+L('braintree','Braintree','under',60,15,'gate',1,'Payments processor, part of PayPal.','Payments');
+L('mcp','MCP Exchange','under',-90,30,'hub',1962,'The Model Context Protocol, the open standard agents use to plug into tools and data. Shown as a pipe hub because so much agent traffic passes through it.','Pipes');
+L('signin','Sign-ins','under',-40,-90,'hub',0,'A concept for the mockup: where agents prove who they act for. No single company.','Identity & data');
+L('yourdata','Your data','under',-5,-120,'hub',0,'A concept for the mockup: the personal layer of accounts, payment and preferences that agents would tap into to finish for you.','Identity & data');
+
+// what the door says, from each company's own pages and news, checked Nov 27, 2026
+const DOOR={
+  github:'Coding agents open pull requests here all day. It’s the busiest place in the city, and its numbers are measured.',
+  figma:'Agents read Figma files, generate code from them and write designs back to the canvas.',
+  canva:'Agents create designs from a prompt, then edit, comment on and export them.',
+  etsy:'Agents can buy from Etsy sellers in ChatGPT with Instant Checkout.',
+  shopify:'Agents can check out on Shopify stores through Shopify’s Checkout MCP.',
+  instacart:'Agents can build a grocery cart and check out without leaving ChatGPT.',
+  target:'Agents can fill a cart and buy with a Target account, then you pick up or get it shipped.',
+  uber:'Agents set up the ride. The request and payment finish in the Uber app.',
+  doordash:'Agents turn a recipe into a cart. You check out in DoorDash.',
+  tripadvisor:'Agents compare hotel deals across sites. You click through to book.',
+  zillow:'Agents search homes with photos and prices. Tours and agents move to Zillow.',
+  alltrails:'Agents find trails. Planning and navigation stay in AllTrails.',
+  booking:'Agents can plan trips and find stays in ChatGPT. I couldn’t confirm they can finish a booking.',
+  expedia:'Agents can plan a trip in ChatGPT. I couldn’t confirm they can finish a booking.',
+  stubhub:'Agents can find event tickets in ChatGPT. I couldn’t confirm they can buy them.',
+  thumbtack:'Agents can find local pros in ChatGPT. I couldn’t confirm they can hire one.',
+  coursera:'Agents can find Coursera videos, and you can watch lessons in ChatGPT.',
+  spotify:'Agents can suggest playlists and podcasts once you connect Spotify.',
+  peloton:'Reported as an app in ChatGPT. I couldn’t confirm what agents can do there.',
+  stripe:'Stripe powers Instant Checkout in ChatGPT, so this gate already takes agent orders.',
+  checkoutcom:'Merchants can take payments here for orders placed in ChatGPT.',
+  visa:'Visa Intelligent Commerce is built so agents can find and buy things. I couldn’t confirm how much agent spending runs through it yet.',
+  mastercard:'Mastercard’s Agent Pay and agent toolkit are being built out. I couldn’t confirm how much agent spending runs through them yet.',
+  braintree:'Named as a Mastercard Agent Pay partner. I found no Braintree-only tool for agents yet.',
+  hipcamp:'I couldn’t find a public tool of its own for agents.',
+  priceline:'It has its own assistant, Penny, but I found no door for outside agents.',
+  opentable:'Named as coming to ChatGPT in 2026. I found no agent door yet.',
+  thefork:'Shown as coming soon. I couldn’t find a tool for agents yet.',
+  skims:'Named as coming to Instant Checkout. I couldn’t confirm agents can buy here yet.',
+  glossier:'Named as coming to Instant Checkout. I couldn’t confirm agents can buy here yet.',
+  vuori:'Named as coming to Instant Checkout. I couldn’t confirm agents can buy here yet.',
+  spanx:'Named as coming to Instant Checkout. I couldn’t confirm agents can buy here yet.',
+  mcp:'The official MCP Registry lists public MCP servers agents can plug into.'
+};
+// [label, link, source]
+const SRC={
+  github:['GitHub’s remote MCP server','https://github.blog/changelog/2025-09-04-remote-github-mcp-server-is-now-generally-available/','GitHub changelog'],
+  figma:['Figma MCP server','https://help.figma.com/hc/en-us/articles/32132100833559','Figma help center'],
+  canva:['Canva MCP server','https://www.canva.dev/blog/developers/canva-mcp-ga/','Canva developers'],
+  etsy:['Instant Checkout','https://stripe.com/newsroom/news/stripe-openai-instant-checkout','Stripe newsroom, Sep 29, 2025'],
+  shopify:['Checkout MCP','https://shopify.dev/docs/agents/checkout/mcp','Shopify dev docs'],
+  instacart:['Instacart in ChatGPT','https://openai.com/index/instacart-partnership','OpenAI, Dec 8, 2025'],
+  target:['Target in ChatGPT','https://corporate.target.com/news-features/article/2025/11/target-chatgpt','Target, Nov 25, 2025'],
+  uber:['Uber in ChatGPT','https://techcrunch.com/2026/04/06/how-to-use-chatgpt-apps-doordash-spotify-uber','TechCrunch, Apr 6, 2026'],
+  doordash:['DoorDash in ChatGPT','https://about.doordash.com/en-us/news/openai','DoorDash, Dec 17, 2025'],
+  tripadvisor:['Tripadvisor in ChatGPT','https://www.tripadvisor.com/ChatGPT','Tripadvisor'],
+  zillow:['Zillow in ChatGPT','https://www.zillow.com/news/zillow-becomes-first-real-estate-app-in-chatgpt/','Zillow, Oct 6, 2025'],
+  alltrails:['AllTrails in ChatGPT','https://www.alltrails.com/press/introducing-alltrails-in-chatgpt','AllTrails press, Nov 20, 2025'],
+  booking:['Booking.com in ChatGPT','https://skift.com/2025/10/06/expedia-booking-chatgpt-apps-openai/','Skift, Oct 6, 2025'],
+  expedia:['Expedia in ChatGPT','https://www.expedia.com/newsroom/smart-trip-planning-new-expedia-app-in-chatgpt-to-plan-your-trip','Expedia newsroom'],
+  stubhub:['StubHub in ChatGPT','https://newsroom.stubhub.com/2025/12/22/stubhub-and-chatgpt-a-smarter-conversational-way-to-find-live-event-tickets/','StubHub newsroom, Dec 22, 2025'],
+  thumbtack:['Thumbtack in ChatGPT','https://www.businesswire.com/news/home/20251006760229/en/Thumbtack-Partners-with-OpenAI-to-Power-Home-Services-in-ChatGPT','Business Wire, Oct 6, 2025'],
+  coursera:['Coursera in ChatGPT','https://blog.coursera.org/making-coursera-learning-more-accessible-worldwide-through-an-app-in-chatgpt','Coursera blog, Oct 6, 2025'],
+  spotify:['Spotify in ChatGPT','https://techcrunch.com/2025/10/10/you-can-now-connect-your-spotify-account-to-chatgpt-heres-how-to-do-it/','TechCrunch, Oct 10, 2025'],
+  peloton:['Peloton in ChatGPT','https://dataconomy.com/2025/11/07/chatgpt-adds-peloton-and-tripadvisor-to-its-growing-app-ecosystem/','Dataconomy, Nov 7, 2025'],
+  stripe:['Instant Checkout','https://stripe.com/newsroom/news/stripe-openai-instant-checkout','Stripe newsroom, Sep 29, 2025'],
+  checkoutcom:['Payments via ChatGPT','https://www.checkout.com/docs/payments/accept-payments/accept-a-payment-via-agentic-commerce/accept-a-payment-via-chatgpt','Checkout.com docs'],
+  visa:['Visa Intelligent Commerce','https://developer.visa.com/capabilities/visa-intelligent-commerce','Visa Developer'],
+  mastercard:['Agent Toolkit','https://developer.mastercard.com/blog/agentic-toolkit/','Mastercard Developers'],
+  braintree:['PayPal agent toolkit','https://github.com/paypal/agent-toolkit/','PayPal on GitHub'],
+  priceline:['Penny','https://www.priceline.com/penny/about','Priceline'],
+  opentable:['Coming to ChatGPT','https://techcrunch.com/2026/04/06/how-to-use-chatgpt-apps-doordash-spotify-uber','TechCrunch, Apr 6, 2026'],
+  mcp:['MCP Registry','https://blog.modelcontextprotocol.io/posts/2025-09-08-mcp-registry-preview/','MCP blog']
+};
+
+/* ---------- agents ---------- */
+const AT={
+  chatgpt:{n:'ChatGPT agent',m:'openai',hue:'#7ee0c3'},codex:{n:'Codex',m:'openai',hue:'#8fd3ff'},claude:{n:'Claude',m:'anthropic',hue:'#ff9e6d'},
+  copilot:{n:'Copilot coding agent',m:'microsoft',hue:'#b9a7ff'},studio:{n:'Copilot Studio agent',m:'microsoft',hue:'#6fa8ff'},jules:{n:'Jules',m:'google',hue:'#7fb7ff'},
+  devin:{n:'Devin',m:'cognition',hue:'#ffb3d1'},cursor:{n:'Cursor agent',m:'anysphere',hue:'#e8e2c9'},perplexity:{n:'Perplexity',m:'perplexity',hue:'#5fd6e0'},
+  mistral:{n:'Mistral AI agent',m:'mistral',hue:'#ff7a59'},watsonx:{n:'watsonx Orchestrate agent',m:'ibm',hue:'#f5d06b'}
+};
+for(const k in AT)AT[k].rgb=hexA(AT[k].hue);
+// who visits where. GitHub is measured: pull requests opened by each agent in Nov 2026, counted on GitHub. The rest is an estimate.
+const MIX_GH={claude:2784399,codex:1024513,devin:46163,cursor:24050,copilot:18885,jules:3546};
+const MIX_DEF={chatgpt:.72,claude:.16,perplexity:.12};
+const MIX_PAY={chatgpt:.5,claude:.2,perplexity:.1,studio:.1,watsonx:.05,mistral:.05};
+const MIX_TOOL={claude:.45,chatgpt:.3,codex:.1,copilot:.1,cursor:.05};
+const MIX_DESIGN={chatgpt:.6,claude:.4};
+function mixOf(p){if(p.id==='github')return MIX_GH;if(p.lv==='under'&&p.isle==='Payments')return MIX_PAY;if(p.id==='mcp'||p.isle==='Everyday tools')return MIX_TOOL;if(p.id==='figma'||p.id==='canva')return MIX_DESIGN;return MIX_DEF;}
+const norm=o=>{let s=0;for(const k in o)s+=o[k];const r={};for(const k in o)r[k]=o[k]/s;return r;};
+const TARGETS=PL.filter(p=>p.t>0&&p.door!=='maker');
+for(const p of TARGETS){p.mix=norm(mixOf(p));p.w=Math.pow(p.t,.6);}
+const WSUM=TARGETS.reduce((s,p)=>s+p.w,0);
+
+/* ---------- the map: a real street map you can pan, zoom and tilt ---------- */
+const HOME_ADDRESS='1595 Old Orchard Street, West Harrison, NY';
+const M_PER=9; // one layout unit is 9 metres
+const HOME={lng:-73.7375,lat:41.0475,match:'pending',label:'',addr:HOME_ADDRESS}; // a starting guess near West Harrison until the address lookup answers
+let focus='all',map=null,MAT=null,useMat=false,zS=1,wC=1,ppm=.1,pitchS=.8,mapReady=false;
+const mapEl=document.getElementById('map');
+const cosL=()=>Math.cos(HOME.lat*Math.PI/180);
+function toLL(x,y){return [HOME.lng+x*M_PER/(111320*cosL()),HOME.lat-y*M_PER/111320];}
+function fromLL(lng,lat){return [(lng-HOME.lng)*111320*cosL()/M_PER,(HOME.lat-lat)*111320/M_PER];}
+function projMat(x,y,z){const mc=maplibregl.MercatorCoordinate.fromLngLat(toLL(x,y),z*M_PER);const v=[mc.x,mc.y,mc.z,1],m=MAT,c=[0,0,0,0];
+  for(let i=0;i<4;i++)c[i]=m[i]*v[0]+m[4+i]*v[1]+m[8+i]*v[2]+m[12+i]*v[3];if(!(c[3]>1e-9))return null;
+  return [(c[0]/c[3]+1)/2*W,(1-c[1]/c[3])/2*H,c[3]];}
+function setupView(){if(!map)return;const z=map.getZoom();zS=clamp(Math.pow(2,(z-13)*.55),.55,1.9);pitchS=Math.sin(map.getPitch()*Math.PI/180);
+  const a=map.project(toLL(0,0)),b=map.project(toLL(100/M_PER,0));ppm=Math.hypot(b.x-a.x,b.y-a.y)/100||.1;
+  useMat=false;if(MAT){try{const q=projMat(0,0,0);if(q&&Math.hypot(q[0]-a.x,q[1]-a.y)<4)useMat=true;}catch(e){}}
+  if(useMat){const c=map.getCenter();const f=fromLL(c.lng,c.lat);const q=projMat(f[0],f[1],0);wC=q?q[2]:1;}}
+// true 3D from the map's own camera when it's available, otherwise lift points straight up by their height
+function proj(x,y,z){if(!map)return null;
+  if(useMat){const q=projMat(x,y,z);if(!q)return null;return [q[0],q[1],zS*clamp(wC/q[2],.35,3),q[2]];}
+  const g=map.project(toLL(x,y));return [g.x,g.y-z*M_PER*ppm*pitchS,zS,1e6-g.y];}
+const LVVIEW={all:{zoom:12.7,ph:12.1,pitch:72},makers:{zoom:12.5,ph:11.9,pitch:74},sky:{zoom:13,ph:12.4,pitch:72},street:{zoom:14.3,ph:13.7,pitch:55},under:{zoom:13.2,ph:12.6,pitch:40}};
+function mapDim(k){mapEl.style.opacity=k==='under'?'.3':(k==='makers'||k==='sky')?'.65':'1';}
+function goLevel(k,o){focus=k;renderLevels();renderLegend();mapDim(k);
+  if(!map)return;const v=LVVIEW[k];map.easeTo(Object.assign({center:[HOME.lng,HOME.lat],zoom:isPhone()?v.ph:v.zoom,pitch:v.pitch,duration:reduce?0:1400},o||{}));}
+const LVORDER=['makers','sky','street','under'];
+function stepLevel(d){const i=focus==='all'?2:LVORDER.indexOf(focus);const j=clamp(i+(d>0?-1:1),0,3);goLevel(LVORDER[j]);}
+const levelAlpha=k=>focus==='all'?1:k===focus?1:.2;
+
+/* ---------- scenery: the night city lights, the cloud, the pipes ---------- */
+const STREET=[],UNDER=[],STARS=[];
+(function(){for(let i=-300;i<=300;i+=24)for(let j=-300;j<=300;j+=6){const main=Math.abs(i)%96===0;if(hsh(i,j,1)<(main?.15:.45))continue;
+    const jit=(hsh(i,j,2)-.5)*2;STREET.push([i+jit,j,main?1:.55+.45*hsh(i,j,3)]);STREET.push([j,i+jit,main?1:.55+.45*hsh(j,i,4)]);}
+  for(let k=0;k<420;k++){const a=hsh(k,7,7)*6.283,r=40+hsh(k,9,1)*280;STREET.push([Math.cos(a)*r,Math.sin(a)*r,.35+hsh(k,1,1)*.4,1]);}
+  for(let i=-260;i<=260;i+=40)for(let j=-260;j<=260;j+=10){UNDER.push([i,j]);UNDER.push([j,i]);}
+  for(let k=0;k<160;k++)STARS.push([hsh(k,1,9),hsh(k,2,9)*.7,hsh(k,3,9)]);})();
+const ISLES={};for(const p of PL){if(p.lv!=='sky')continue;const I=ISLES[p.isle]=ISLES[p.isle]||{n:p.isle,x:0,y:0,c:0,r:0};I.x+=p.x;I.y+=p.y;I.c++;}
+for(const k in ISLES){const I=ISLES[k];I.x/=I.c;I.y/=I.c;for(const p of PL)if(p.isle===k)I.r=Math.max(I.r,Math.hypot(p.x-I.x,p.y-I.y));I.r+=34;}
+const HOODS={};for(const p of PL){if(p.lv!=='street'&&p.lv!=='under')continue;const k=p.lv+'|'+p.isle;const I=HOODS[k]=HOODS[k]||{n:p.isle,lv:p.lv,x:0,y:0,c:0};I.x+=p.x;I.y+=p.y;I.c++;}
+for(const k in HOODS){const I=HOODS[k];I.x/=I.c;I.y/=I.c;}
+// pipes: underground runs between plumbing places, and shafts up to the places that use them
+const PIPES=[['stripe','visa'],['stripe','mastercard'],['stripe','checkoutcom'],['mastercard','braintree'],['visa','checkoutcom'],['stripe','signin'],['signin','yourdata'],['mcp','signin'],['mcp','stripe']];
+const SHAFTS=[['stripe','etsy'],['stripe','shopify'],['stripe','instacart'],['stripe','target'],['checkoutcom','shopify'],['mcp','github'],['mcp','figma'],['mcp','canva'],['yourdata','home'],['signin','home']];
+
+/* ---------- arcs: who's talking to whom, with a spark showing which way ---------- */
+const BOLTS=[];const HEAT=new Map();let hmax=1;
+function pickW(o){let r=Math.random();for(const k in o){r-=o[k];if(r<=0)return k;}return Object.keys(o)[0];}
+function pickTarget(){let r=Math.random()*WSUM;for(const p of TARGETS){r-=p.w;if(r<=0)return p;}return TARGETS[0];}
+function bolt(a,b,col,opt){opt=opt||{};const key=a.id+'|'+b.id;const h=(HEAT.get(key)||0)+1;HEAT.set(key,h);if(h>hmax)hmax=h;
+  const travel=opt.slow||(opt.mine?1.4:1.15);
+  BOLTS.push({a,b,col,t:0,travel,life:opt.life||(travel+(reduce?1.2:2.2)),mine:!!opt.mine,slow:opt.slow||0,lift:.2+Math.random()*.12,arrived:false});if(BOLTS.length>220)BOLTS.shift();}
+let spawnAcc=0;const RATE=reduce?4:12;
+function spawn(dt){spawnAcc+=dt*RATE;while(spawnAcc>=1){spawnAcc--;const p=pickTarget();const k=pickW(p.mix);const m=byId[AT[k].m];bolt(m,p,AT[k].rgb);
+  if(Math.random()<.12){const q=hop(p);if(q)setTimeout(()=>bolt(p,q,AT[k].rgb),900+Math.random()*400);}}}
+
+// a second step agents often take next (illustrative)
+const NEXT={etsy:['stripe','email'],shopify:['stripe','checkoutcom','email'],instacart:['stripe','calendar'],target:['stripe','email'],uber:['maps','calendar'],doordash:['maps'],booking:['calendar','email'],expedia:['calendar'],tripadvisor:['booking','expedia'],github:['mcp'],figma:['mcp','github'],canva:['email'],zillow:['maps','calendar'],stripe:['visa','mastercard'],search:['maps'],stubhub:['calendar']};
+function hop(p){const l=NEXT[p.id];return l?byId[l[Math.floor(Math.random()*l.length)]]:null;}
+for(const [a,b] of SHAFTS)HEAT.set(a+'|'+b,HEAT.get(a+'|'+b)||0);
+
+/* ---------- your agents live at home and knock when they need you (examples) ---------- */
+const KNOCKS=[];let knockFlash=0;
+const ERR=[
+  {id:'gift',agent:'Your shopping agent',title:'Buy a birthday gift',steps:[
+    ['home','search','Starts in the cloud: it searches for handmade gifts.'],
+    ['search','etsy','Finds a mug on Etsy. Agents can buy here with Instant Checkout in ChatGPT.'],
+    ['etsy','stripe','Drops into the plumbing: Stripe takes the payment.'],
+    ['stripe','visa','The card network approves it, deep underground.'],
+    ['visa','etsy','Back up to Etsy: the order is placed.'],
+    ['etsy','email','The receipt lands in your email.'],
+    ['email','home','Home again, job done. No knock needed.']],end:'done',msg:'Bought the gift on Etsy. The receipt is in your email.'},
+  {id:'dinner',agent:'Your dinner agent',title:'Order tonight’s dinner',steps:[
+    ['home','search','Looks up a recipe for tonight.'],
+    ['search','doordash','Turns the recipe into a DoorDash cart.'],
+    ['doordash','home','DoorDash keeps the checkout, so the agent comes home and knocks.']],end:'knock',msg:'Your dinner agent built a DoorDash cart. Finish the checkout in DoorDash.'},
+  {id:'ride',agent:'Your trip agent',title:'Get a ride to the airport',steps:[
+    ['home','calendar','Checks your calendar for the flight time.'],
+    ['calendar','maps','Works out when you need to leave.'],
+    ['maps','uber','Sets up the ride at Uber.'],
+    ['uber','home','The request and payment finish in the Uber app, so it knocks.']],end:'knock',msg:'Your trip agent set up an Uber ride. Confirm and pay in the Uber app.'},
+  {id:'table',agent:'Your dinner agent',title:'Book a table for Friday',steps:[
+    ['home','search','Searches for a table for two on Friday.'],
+    ['search','opentable','Tries OpenTable, but there’s no agent door yet.'],
+    ['opentable','home','It comes home and knocks: this one is yours to book.']],end:'shut',msg:'Your dinner agent couldn’t get in at OpenTable. Booking the table is yours to do.'},
+  {id:'code',agent:'Your coding agent',title:'Fix a bug on your website',steps:[
+    ['home','github','Goes up to GitHub, where your code lives.'],
+    ['github','mcp','Plugs into the tools it needs through MCP.'],
+    ['mcp','github','Back at GitHub, it opens a pull request.'],
+    ['github','home','Comes home: the fix is ready for your review.']],end:'knock',msg:'Your coding agent opened a pull request. It’s ready for your review.'}
+];
+let errT=6,errBusy=null;
+function runErrandFast(e){errBusy=e;let i=0;const go=()=>{if(i>=e.steps.length){finishErr(e);errBusy=null;return;}const [a,b]=e.steps[i++];bolt(byId[a],byId[b],hexA('#ff6bd6'),{mine:true});setTimeout(go,reduce?500:1000);};go();}
+function finishErr(e){if(e.end==='done'){byId.home.glow=1;byId.home.glowCol=DOORK.ck.rgb;return;}
+  KNOCKS.unshift({e,at:Date.now()});if(KNOCKS.length>12)KNOCKS.pop();knockFlash=2.4;renderKnocks();if(panel.classList.contains('open')&&sel&&sel.id==='home')openPlace(byId.home);}
+function renderKnocks(){const n=document.getElementById('knockN');n.hidden=!KNOCKS.length;n.textContent=KNOCKS.length;}
+
+/* ---------- slow motion: one errand, step by step ---------- */
+let SLOW=null;const capEl=document.getElementById('cap');
+function slowPicker(){closePanel();document.body.classList.add('capping');capEl.hidden=false;
+  capEl.innerHTML=`<div class="step">Slow motion</div><h4>Watch one errand, step by step</h4><p>In real life each of these takes a moment. Here you can follow every hop between the levels.</p>
+  <div class="pick">${ERR.map((e,i)=>`<button data-e="${i}"><b>${esc(e.title)}</b><span>${esc(e.agent)}</span></button>`).join('')}</div>
+  <div class="row"><button class="btn" data-c="close">Not now</button></div>`;}
+function slowStart(e){SLOW={e,i:0,t:0};slowStep();}
+function slowStep(){const S=SLOW;const [a,b,txt]=S.e.steps[S.i];const A=byId[a],Bp=byId[b];
+  bolt(A,Bp,hexA('#ff6bd6'),{mine:true,slow:2.2,life:4.6});
+  focus=Bp.lv;renderLevels();mapDim(Bp.lv);if(map){const v=LVVIEW[Bp.lv];map.easeTo({center:toLL((A.x+Bp.x)/2,(A.y+Bp.y)/2),zoom:(isPhone()?v.ph:v.zoom)-.3,pitch:Bp.lv==='under'?48:66,duration:reduce?0:1600});}
+  const src=SRC[b];const last=S.i===S.e.steps.length-1;
+  capEl.hidden=false;document.body.classList.add('capping');
+  capEl.innerHTML=`<div class="dots">${S.e.steps.map((_,i)=>`<i class="${i<=S.i?'on':''}"></i>`).join('')}</div>
+   <div class="step">${esc(S.e.agent)} · ${esc(LV[Bp.lv].n)}</div><h4>${esc(b==='home'?'Your home':Bp.name)}</h4><p>${esc(txt)}</p>${Bp.anchor?`<span class="s">On the map at ${esc(Bp.anchor.name)}, a real ${esc(Bp.anchor.kind)} near you.</span>`:''}
+   ${src&&b!=='home'?`<span class="s">Source: <a href="${safeUrl(src[1])}" target="_blank" rel="noopener noreferrer">${esc(src[2])}</a></span>`:''}
+   ${last?`<p>${esc(S.e.msg)}</p><span class="s">An illustration of the steps, not a recorded transaction. The places and what they let agents do are real.</span>`:''}
+   <div class="row"><button class="btn" data-c="stop">${last?'Back to the city':'Stop'}</button>${last?'<button class="btn pri" data-c="again">Watch another</button>':'<button class="btn pri" data-c="next">Next</button>'}</div>`;
+  if(last&&S.e.end!=='done'){KNOCKS.unshift({e:S.e,at:Date.now()});knockFlash=2.4;renderKnocks();}}
+function slowNext(){if(!SLOW)return;if(SLOW.i<SLOW.e.steps.length-1){SLOW.i++;SLOW.t=0;slowStep();}}
+function slowStop(){SLOW=null;capEl.hidden=true;document.body.classList.remove('capping');goLevel('all');}
+capEl.addEventListener('click',e=>{const p=e.target.closest('[data-e]');if(p){slowStart(ERR[+p.dataset.e]);return;}const c=e.target.closest('[data-c]');if(!c)return;
+  const a=c.dataset.c;if(a==='close'||a==='stop')slowStop();else if(a==='next')slowNext();else if(a==='again')slowPicker();else if(a==='intro-go'){capEl.hidden=true;document.body.classList.remove('capping');}else if(a==='intro-slow')slowPicker();});
+document.getElementById('slowBtn').onclick=slowPicker;
+
+/* ---------- panel ---------- */
+const panel=document.getElementById('panel');let sel=null;
+function openPanel(h){panel.innerHTML=h;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.classList.add('panel-open');panel.scrollTop=0;}
+function closePanel(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.classList.remove('panel-open');sel=null;}
+const headH=(hue,label)=>`<div class="ph"><span class="chip" style="--h:${hue}"><i></i>${esc(label)}</span><button class="x" data-x aria-label="Close">×</button></div>`;
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(Math.round(n));
+function openPlace(p){sel=p;const D=DOORK[p.door];
+  if(p.id==='home'){openPanel(`${headH(D.hue,'The real world')}<h2>Your home</h2><p class="desc">${esc(p.desc)} When an agent hits a door it can’t finish behind, it comes back and knocks.</p><p class="desc" style="font-size:13px">${homeLine()}</p>
+    <form class="addr" id="addrF"><label for="addrI">Home address</label><div><input id="addrI" value="${esc(HOME.addr)}" autocomplete="street-address"><button class="btn" type="submit">Move home</button></div></form>
+    <h3>At your door</h3>${KNOCKS.length?`<ul class="facts">${KNOCKS.map(k=>`<li><b>${esc(k.e.agent)}</b><br>${esc(k.e.msg)}</li>`).join('')}</ul>`:'<p class="desc">No knocks yet. Your agents will knock when they need you.</p>'}
+    <div><button class="btn pri" data-slow>Watch one in slow motion</button></div>
+    <p class="note">Your agents here are examples. Nothing is connected to a real account. The address is looked up on OpenStreetMap.</p>`);return;}
+  if(p.door==='maker'){const ks=Object.keys(AT).filter(k=>AT[k].m===p.id);openPanel(`${headH(LV.makers.hue,'Makers')}<h2>${esc(p.name)}</h2><p class="desc">${esc(p.desc)}</p>
+    <h3>Agents it sends down</h3><ul class="facts">${ks.map(k=>`<li><span style="color:${AT[k].hue}">●</span> ${esc(AT[k].n)}</li>`).join('')||'<li>None shown.</li>'}</ul>
+    <p class="note">Each flash from this star is one of its agents reaching into the city.</p>`);return;}
+  const src=SRC[p.id];const mix=p.mix?Object.entries(p.mix).sort((a,b)=>b[1]-a[1]):[];const mx=mix.length?mix[0][1]:1;
+  const traffic=p.id==='github'?`<b>${fmtN(p.t)}</b> agent pull requests an hour, measured from public pull requests.`:p.t>0?`About <b>${fmtN(p.t)}</b> agent visits an hour, an estimate for the mockup.`:'No agent traffic shown here.';
+  openPanel(`${headH(LV[p.lv].hue,LV[p.lv].n+' · '+p.isle)}<h2>${esc(p.name)}</h2><p class="desc">${esc(p.desc)}</p>
+    ${DOOR[p.id]?`<p class="door" style="--h:${D.hue}"><b>${esc(D.n)}</b>${esc(DOOR[p.id])}</p>`:''}
+    ${p.anchor?`<p class="note">On the map at <b>${esc(p.anchor.name)}</b>, a real ${esc(p.anchor.kind)} near you from OpenStreetMap. It shows where this kind of errand lands, not that this place uses ${esc(p.name)}.</p>`:p.lv==='street'?`<p class="note">Placed near your home as an example.</p>`:''}
+    ${src?`<ul class="facts"><li>${esc(src[0])}<span class="s">Source: <a href="${safeUrl(src[1])}" target="_blank" rel="noopener noreferrer">${esc(src[2])}</a></span></li></ul>`:''}
+    <h3>Traffic</h3><p class="desc" style="font-size:13px">${traffic}</p>
+    ${mix.length?`<h3>Agents that come here</h3><ul class="mix">${mix.map(([k,v])=>`<li><span>${esc(AT[k].n)}</span><span class="bar" style="--h:${AT[k].hue}"><i style="width:${Math.max(3,Math.round(v/mx*100))}%"></i></span></li>`).join('')}</ul><p class="note">${p.id==='github'?'Measured: pull requests each agent opened on GitHub in Nov 2026.':'How agents split is an estimate.'}</p>`:''}
+    <h3>Why it’s on this level</h3><p class="desc" style="font-size:13px">${esc(LV[p.lv].blurb)}</p>`);}
+function openDoorKind(k){const D=DOORK[k];const list=PL.filter(p=>p.door===k).sort((a,b)=>b.t-a.t);sel={id:'door'};
+  openPanel(`${headH(D.hue,'Doors')}<h2>${esc(D.n)}</h2><p class="desc">${esc(D.line)}.</p><ul class="facts">${list.map(p=>`<li><button class="lk" data-go="${p.id}">${esc(p.name)}</button>${esc(DOOR[p.id]||p.desc)}</li>`).join('')}</ul>
+    <p class="note">From each company’s own pages and news reports, checked Nov 27, 2026.</p>`);}
+panel.addEventListener('click',e=>{if(e.target.closest('[data-x]')){closePanel();return;}if(e.target.closest('[data-slow]')){slowPicker();return;}
+  const g=e.target.closest('[data-go]');if(g){const p=byId[g.dataset.go];goLevel(p.lv,{center:toLL(p.x,p.y)});openPlace(p);}});
+document.getElementById('homeBtn').onclick=()=>{goLevel('street');openPlace(byId.home);};
+
+/* ---------- level bar and legend ---------- */
+const levelsEl=document.getElementById('levels'),legendEl=document.getElementById('legend');
+function renderLevels(){levelsEl.innerHTML=`<button class="arr" data-step="1" aria-label="Go up a level">▲</button>`+LVK.map(k=>`<button data-lv="${k}" aria-pressed="${focus===k}"><i style="background:${LV[k].hue}"></i><span class="nm">${esc(LV[k].n)}</span></button>`).join('')+
+  `<button data-lv="all" aria-pressed="${focus==='all'}"><i style="background:linear-gradient(#e7e9ff,#6fd2ff)"></i><span class="nm">All levels</span></button><button class="arr" data-step="-1" aria-label="Go down a level">▼</button>`;}
+levelsEl.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(b){goLevel(b.dataset.lv);return;}const s=e.target.closest('[data-step]');if(s)stepLevel(+s.dataset.step);});
+const LEGK=['boom','ck','hand','look','open','gate','dark','home'];
+function renderLegend(){const head=isPhone()?`<button class="ttl" data-leg aria-expanded="${legendEl.classList.contains('open')}">Doors<span class="chev">▾</span></button>`:`<span class="ttl">Doors</span>`;
+  legendEl.innerHTML=head+`<div class="lb">${LEGK.map(k=>`<div class="row"><i style="background:${DOORK[k].hue}${k==='dark'?';border:1px solid #8a8fae':''}"></i><span>${esc(DOORK[k].line)}</span></div>`).join('')}
+  <span>Each arc is an agent at work, and its spark shows which way it’s going. Routes glow brighter the more agents use them. GitHub’s traffic is measured. Other rates are estimates, slowed so quiet places still show.</span><span>Drag to move. Scroll or pinch to zoom. Right-drag or two fingers to tilt and turn.</span><span>Map © OpenStreetMap contributors, © CARTO. Your address and nearby places are looked up on OpenStreetMap.</span></div>`;}
+legendEl.addEventListener('click',e=>{if(e.target.closest('[data-leg]')){legendEl.classList.toggle('open');renderLegend();}});
+
+/* ---------- drawing ---------- */
+function glowDot(x,y,r,col,al){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,rgba(col,al));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
+function drawPlane(z,col,al){const c=[[-320,-320],[320,-320],[320,320],[-320,320]].map(([x,y])=>proj(x,y,z));if(c.some(p=>!p))return;ctx.fillStyle=rgba(col,al);ctx.beginPath();ctx.moveTo(c[0][0],c[0][1]);for(const p of c)ctx.lineTo(p[0],p[1]);ctx.closePath();ctx.fill();}
+function pill(t,x,y,o){o=o||{};ctx.font=o.font||'600 11px Inter, system-ui, sans-serif';const w=ctx.measureText(t).width+(o.dot?22:14),h=20,x0=Math.round(x-w/2),y0=Math.round(y-h/2);
+  ctx.fillStyle=o.bg||'rgba(10,11,28,.72)';ctx.beginPath();ctx.roundRect?ctx.roundRect(x0,y0,w,h,10):ctx.rect(x0,y0,w,h);ctx.fill();if(o.border){ctx.strokeStyle=o.border;ctx.lineWidth=1;ctx.stroke();}
+  if(o.dot){ctx.fillStyle=o.dot;ctx.beginPath();ctx.arc(x0+11,y0+10,3.5,0,7);ctx.fill();}ctx.fillStyle=o.fg||'#eef0ff';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText(t,x0+(o.dot?19:7),y0+10.5);}
+let clock=0;const SC=[];
+// points along a flight-path arc between two places, lifted in the middle
+function arcPts(A,B,lift,prog,n){n=n||18;const pts=[];const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy);const up=Math.max(20,L*lift);
+  for(let i=0;i<=n;i++){const u=i/n*prog;const q=proj(A.x+dx*u,A.y+dy*u,A.z+(B.z-A.z)*u+Math.sin(u*Math.PI)*up);if(q)pts.push(q);}return pts;}
+function strokePts(pts){if(pts.length<2)return;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.stroke();}
+function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);if(!map)return;
+  // a night veil at the top so the levels above the street read against the map
+  const veil=ctx.createLinearGradient(0,0,0,H);veil.addColorStop(0,'rgba(5,6,18,.6)');veil.addColorStop(.5,'rgba(5,6,18,.12)');veil.addColorStop(1,'rgba(5,6,18,0)');ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+  for(const [sx,sy,s] of STARS){ctx.fillStyle=`rgba(230,232,255,${(.1+.35*s*(.6+.4*Math.sin(clock*.7+s*30)))*(1-sy*1.2)})`;ctx.fillRect(sx*W,sy*H*.5,1.1+s,1.1+s);}
+  // the plumbing: a dim grid under the street
+  const aU=levelAlpha('under');
+  drawPlane(LV.under.z,[6,14,30],focus==='under'?.55:.18);
+  ctx.fillStyle=`rgba(90,170,230,${.24*aU})`;for(const [x,y] of UNDER){const p=proj(x,y,LV.under.z);if(!p)continue;const r=Math.max(.6,p[2]*1.1);ctx.fillRect(p[0]-r/2,p[1]-r/2,r,r);}
+  ctx.lineCap='round';
+  for(const [a,b] of PIPES){const A=byId[a],B=byId[b];const p=proj(A.x,A.y,A.z),q=proj(B.x,B.y,B.z);if(!p||!q)continue;ctx.strokeStyle=`rgba(111,210,255,${.35*aU})`;ctx.lineWidth=Math.max(1,p[2]*4);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
+    const ph=(clock*.35+hsh(A.idx,B.idx,1))%1;glowDot(p[0]+(q[0]-p[0])*ph,p[1]+(q[1]-p[1])*ph,5,[150,225,255],.7*aU);}
+  // shafts: dashed lines from the plumbing up to the places that use it
+  ctx.save();ctx.setLineDash([3,5]);for(const [a,b] of SHAFTS){const A=byId[a],B=byId[b];const p=proj(A.x,A.y,A.z),q=proj(B.x,B.y,B.z);if(!p||!q)continue;const al=Math.max(levelAlpha(A.lv),levelAlpha(B.lv))*.25;
+    ctx.strokeStyle=`rgba(111,210,255,${al})`;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();}ctx.restore();
+  // the cloud: soft islands floating over the town
+  const aK=levelAlpha('sky');
+  for(const k in ISLES){const I=ISLES[k];ctx.save();ctx.globalAlpha=aK;
+    for(let i=0;i<5;i++){const a=i*1.3+I.x,rr=I.r*(.55+.25*hsh(i,I.c,2));const q=proj(I.x+Math.cos(a)*I.r*.35,I.y+Math.sin(a)*I.r*.35,LV.sky.z-6);if(!q)continue;glowDot(q[0],q[1],rr*q[2]*1.1,[120,140,230],.17);}
+    ctx.restore();}
+  ctx.globalCompositeOperation='lighter';
+  // well-used routes: faint flight paths that glow brighter with traffic
+  for(const [key,h] of HEAT){if(h<.05)continue;const [a,b]=key.split('|');const A=byId[a],B=byId[b];const r=Math.sqrt(h/hmax);const al=(.025+.28*r)*Math.max(levelAlpha(A.lv),levelAlpha(B.lv));if(al<.02)continue;
+    ctx.strokeStyle=`rgba(170,190,255,${al})`;ctx.lineWidth=.6+2.2*r;strokePts(arcPts(A,B,.22,1,12));}
+  // places
+  SC.length=0;const order=PL.map(p=>({p,s:proj(p.x,p.y,p.z)})).filter(o=>o.s).sort((a,b)=>b.s[3]-a.s[3]);
+  for(const {p,s} of order){const D=DOORK[p.door];const al=levelAlpha(p.lv);const base=p.door==='maker'?7:p.id==='home'?9:4+Math.sqrt(p.t)*.22;const r=Math.max(2.5,base*s[2]*2.2);
+    p.hit=Math.max(0,(p.hit||0)-.02);const pulse=1+.5*p.hit;
+    if(p.door==='dark'){ctx.globalCompositeOperation='source-over';ctx.strokeStyle=`rgba(138,143,174,${.8*al})`;ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(s[0],s[1],r,0,7);ctx.fillStyle=`rgba(30,32,48,${.85*al})`;ctx.fill();ctx.stroke();
+      if(p.hit>.2){ctx.strokeStyle=`rgba(255,110,120,${p.hit*al})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s[0]-5,s[1]-5);ctx.lineTo(s[0]+5,s[1]+5);ctx.moveTo(s[0]+5,s[1]-5);ctx.lineTo(s[0]-5,s[1]+5);ctx.stroke();}ctx.globalCompositeOperation='lighter';}
+    else{glowDot(s[0],s[1],r*3.2*pulse,D.rgb,.3*al);glowDot(s[0],s[1],r*1.1,[255,255,255],.75*al);glowDot(s[0],s[1],r*1.4,D.rgb,.9*al);}
+    if(p.lv==='street'&&p.id!=='home'&&al>.5){const g=proj(p.x,p.y,0);if(g){ctx.strokeStyle=rgba(D.rgb,.25*al);ctx.lineWidth=1;ctx.beginPath();ctx.arc(g[0],g[1],r*2.4,0,7);ctx.stroke();}}
+    if(p.door==='gate'){ctx.save();ctx.globalCompositeOperation='source-over';ctx.setLineDash([3,4]);ctx.lineDashOffset=-clock*8;ctx.strokeStyle=`rgba(255,211,107,${.8*al})`;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(s[0],s[1],r*2.1,0,7);ctx.stroke();ctx.restore();}
+    if(p.door==='open'){ctx.strokeStyle=`rgba(111,242,180,${.6*al})`;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(s[0],s[1],r*2.1,0,7);ctx.stroke();}
+    if(p.door==='boom'){for(let i=0;i<4;i++){const ph=(clock*.5+i/4+hsh(p.idx,i,1))%1;glowDot(s[0]+(hsh(p.idx,i,2)-.5)*r*3,s[1]-ph*r*5,2.5,D.rgb,.8*(1-ph)*al);}}
+    if(p.id==='home'){const kf=knockFlash>0?(Math.sin(clock*14)>0?1:.4):0;ctx.strokeStyle=`rgba(255,107,214,${.5+.5*kf})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(s[0],s[1],r*1.9+kf*4,0,7);ctx.stroke();
+      if(p.glow){p.glow=Math.max(0,p.glow-.008);glowDot(s[0],s[1],r*5,p.glowCol,.5*p.glow);}}
+    SC.push({p,x:s[0],y:s[1],r:Math.max(12,r*1.6)});}
+  // agents at work: an arc draws itself from the agent's maker to the place, a spark rides its tip, then it fades
+  for(const b of BOLTS){const vis=Math.max(levelAlpha(b.a.lv),levelAlpha(b.b.lv));const prog=Math.min(1,b.t/b.travel);
+    const fade=b.t<b.travel?1:Math.max(0,1-(b.t-b.travel)/(b.life-b.travel));const al=fade*(b.mine?1:.8)*vis;if(al<=.01)continue;
+    const pts=arcPts(b.a,b.b,b.lift,prog,b.mine?24:16);if(pts.length<2)continue;const col=b.mine?[255,107,214]:b.col;
+    ctx.strokeStyle=rgba(col,.22*al);ctx.lineWidth=b.mine?5:3;strokePts(pts);
+    ctx.strokeStyle=rgba(col.map(c=>c+(255-c)*.45),.8*al);ctx.lineWidth=b.mine?1.6:1;strokePts(pts);
+    if(prog<1){const e=pts[pts.length-1];glowDot(e[0],e[1],b.mine?14:8,col,.9);glowDot(e[0],e[1],b.mine?4:2.6,[255,255,255],1);}}
+  ctx.globalCompositeOperation='source-over';
+  // labels: level names, then places on the level in focus
+  for(const k of LVK){if(focus!=='all'&&focus!==k)continue;const p=proj(-250,40,LV[k].z);if(!p||p[0]<40||p[0]>W-40||p[1]<20||p[1]>H-20)continue;
+    pill(LV[k].n.toUpperCase(),p[0],p[1],{fg:LV[k].hue,font:'600 11px "Space Grotesk", system-ui, sans-serif',border:'rgba(170,176,255,.3)'});}
+  const zoomed=focus!=='all';
+  if(zoomed||W>900){for(const k in ISLES){if(focus!=='all'&&focus!=='sky')continue;const I=ISLES[k];const p=proj(I.x,I.y,LV.sky.z+28);if(p)pill(I.n,p[0],p[1],{fg:'#cdd6ff',bg:'rgba(20,24,60,.55)',font:'500 10.5px Inter, system-ui, sans-serif'});}
+    for(const k in HOODS){const I=HOODS[k];if(I.lv!=='under'||(focus!=='all'&&focus!=='under'))continue;const p=proj(I.x,I.y+26,LV.under.z);if(p)pill(I.n,p[0],p[1],{fg:'#bfe8ff',bg:'rgba(20,16,30,.5)',font:'500 10.5px Inter, system-ui, sans-serif'});}}
+  for(const o of SC){const p=o.p;const show=(sel&&sel.id===p.id)||(hover&&hover.id===p.id)||p.id==='home'||(zoomed&&focus===p.lv)||(!zoomed&&(p.t>200||p.door==='maker'));if(!show)continue;
+    pill(p.id==='home'?'Your home':p.name,o.x,o.y-o.r-12,{dot:DOORK[p.door].hue,fg:sel&&sel.id===p.id?'#ffe6bf':'#eef0ff'});}
+  if(knockFlash>0){const h=SC.find(o=>o.p.id==='home');if(h)pill('Knock knock',h.x,h.y+h.r+14,{fg:'#ffd6f3',bg:'rgba(50,12,44,.85)',border:'rgba(255,107,214,.6)'});}
+  if(hover&&!isPhone()){const o=SC.find(o=>o.p===hover);if(o)pill(hover.name+(hover.anchor?' · '+hover.anchor.name:'')+' · '+DOORK[hover.door].line.toLowerCase(),clamp(hoverPt[0]+90,120,W-120),hoverPt[1]+22,{bg:'rgba(10,11,28,.9)'});}
+}
+
+/* ---------- loop ---------- */
+function update(dt){clock+=dt;
+  if(!SLOW)spawn(dt);
+  for(let i=BOLTS.length-1;i>=0;i--){const b=BOLTS[i];b.t+=dt;if(!b.arrived&&b.t>=b.travel){b.arrived=true;b.b.hit=1;}if(b.t>b.life)BOLTS.splice(i,1);}
+  const dk=Math.exp(-dt/25);hmax*=dk;if(hmax<1)hmax=1;for(const [key,h] of HEAT)HEAT.set(key,h*dk);
+  if(knockFlash>0)knockFlash-=dt;
+  if(!SLOW&&!errBusy){errT-=dt;if(errT<=0){errT=10+Math.random()*7;runErrandFast(ERR[Math.floor(Math.random()*ERR.length)]);}}
+}
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(frame);}
+
+/* ---------- small helpers ---------- */
+const noteEl=document.getElementById('mapNote');let noteT=0;
+function note(t,keep){noteEl.textContent=t;noteEl.hidden=!t;clearTimeout(noteT);if(t&&!keep)noteT=setTimeout(()=>{noteEl.hidden=true;},9000);}
+function cacheGet(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- your home: found from the address on OpenStreetMap ---------- */
+function homeLine(){const L=esc(HOME.label||HOME.addr);
+  return HOME.match==='exact'?`Pinned at ${L}.`:HOME.match==='street'?`That house number isn’t in OpenStreetMap, so your home sits on the street itself: ${L}.`:
+    HOME.match==='area'?`That street wasn’t found, so your home sits in the middle of ${L}.`:HOME.match==='failed'?'The address lookup didn’t answer, so your home is only roughly placed near West Harrison.':'Looking up your address on OpenStreetMap…';}
+function refreshHome(){if(panel.classList.contains('open')&&sel&&sel.id==='home')openPlace(byId.home);}
+async function geocode(addr){HOME.addr=addr;HOME.match='pending';refreshHome();note('Finding your home on the map…',true);
+  const ck='ac-geo-'+addr.toLowerCase();let g=cacheGet(ck);
+  if(!g){const rest=addr.replace(/^\s*\d+[a-z]?\s+/i,'');const town=addr.split(',').slice(1).join(',').trim();
+    const tries=[['exact',addr],['street',rest],['area',town||addr]];
+    for(let i=0;i<tries.length&&!g;i++){const [m,q]=tries[i];if(i)await sleep(1100); // OpenStreetMap's lookup asks for one request a second at most
+      try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=us&q='+encodeURIComponent(q),{headers:{Accept:'application/json'}});
+        if(!r.ok)continue;const j=await r.json();const h=j&&j[0];if(!h)continue;
+        const ad=h.address||{};let match=m;if(m==='exact'&&!ad.house_number)match='street';
+        const label=match==='exact'?[[ad.house_number,ad.road].filter(Boolean).join(' '),ad.hamlet||ad.village||ad.town||ad.city].filter(Boolean).join(', '):
+          match==='street'?[ad.road,ad.hamlet||ad.village||ad.town||ad.city].filter(Boolean).join(', '):String(h.display_name||q).split(',').slice(0,2).join(',');
+        g={lat:+h.lat,lng:+h.lon,match,label:label||q};}catch(e){}
+      if(!g){try{ // a second OpenStreetMap lookup, Photon, in case the first one turns this page away
+        const r=await fetch('https://photon.komoot.io/api/?limit=1&lat='+HOME.lat+'&lon='+HOME.lng+'&q='+encodeURIComponent(q));if(r.ok){const j=await r.json();const f=j&&j.features&&j.features[0];
+        if(f){const pr=f.properties||{};let match=m;if(m==='exact'&&!pr.housenumber)match='street';const town=pr.district||pr.locality||pr.city||pr.county;
+          const label=match==='exact'?[[pr.housenumber,pr.street].filter(Boolean).join(' '),town].filter(Boolean).join(', '):match==='street'?[pr.street||pr.name,town].filter(Boolean).join(', '):[pr.name,pr.state].filter(Boolean).join(', ');
+          g={lat:+f.geometry.coordinates[1],lng:+f.geometry.coordinates[0],match,label:label||q};}}}catch(e){}}}
+    if(g)cacheSet(ck,g);}
+  if(!g){HOME.match='failed';refreshHome();note('The address lookup didn’t answer, so your home is only roughly placed.');anchorPlaces();return false;}
+  HOME.lat=g.lat;HOME.lng=g.lng;HOME.match=g.match;HOME.label=g.label;
+  if(map)map.jumpTo({center:[HOME.lng,HOME.lat]});refreshHome();
+  note(g.match==='exact'?'Your home is pinned at '+g.label+'.':g.match==='street'?'That house number isn’t on the map, so your home sits on '+g.label+'.':'Your home sits in the middle of '+g.label+'.');
+  anchorPlaces();return true;}
+
+/* ---------- real places near you, from OpenStreetMap ---------- */
+// Each street-level company is pinned at a real nearby place of the kind its errands end at. It shows where the errand lands, not that the place uses that company.
+const CAT={doordash:['restaurant',0],opentable:['restaurant',1],thefork:['restaurant',2],instacart:['supermarket',0],target:['target',0],uber:['station',0],booking:['hotel',0],expedia:['hotel',1],tripadvisor:['hotel',2],priceline:['hotel',3],alltrails:['park',0],hipcamp:['park',1],stubhub:['venue',0],peloton:['gym',0]};
+const KINDN={restaurant:'restaurant',supermarket:'grocery store',target:'Target store',station:'train station',hotel:'hotel',park:'park',venue:'theater',gym:'gym'};
+const LAYOUT={};for(const p of PL)LAYOUT[p.id]=[p.x,p.y];
+function classify(t){t=t||{};if(t.amenity==='restaurant')return 'restaurant';if(t.shop&&/\btarget\b/i.test((t.brand||'')+' '+(t.name||'')))return 'target';if(t.shop==='supermarket')return 'supermarket';
+  if(t.railway==='station')return 'station';if(t.tourism==='hotel'||t.tourism==='motel')return 'hotel';if(t.leisure==='park'||t.leisure==='nature_reserve')return 'park';
+  if(t.amenity==='theatre'||t.amenity==='arts_centre')return 'venue';if(t.leisure==='fitness_centre')return 'gym';return null;}
+let anchorState='pending';
+async function anchorPlaces(){for(const id in CAT){const p=byId[id];p.anchor=null;p.x=LAYOUT[id][0];p.y=LAYOUT[id][1];}
+  const key='ac-osm-'+HOME.lat.toFixed(3)+','+HOME.lng.toFixed(3);let els=cacheGet(key);
+  if(!els){const a=`${HOME.lat.toFixed(5)},${HOME.lng.toFixed(5)}`;
+    const q=`[out:json][timeout:25];(nwr(around:3000,${a})["amenity"="restaurant"]["name"];nwr(around:6000,${a})["shop"~"^(supermarket|department_store)$"]["name"];nwr(around:7000,${a})["railway"="station"]["name"];nwr(around:9000,${a})["tourism"~"^(hotel|motel)$"]["name"];nwr(around:5000,${a})["leisure"~"^(park|nature_reserve)$"]["name"];nwr(around:12000,${a})["amenity"~"^(theatre|arts_centre)$"]["name"];nwr(around:6000,${a})["leisure"="fitness_centre"]["name"];);out center 500;`;
+    try{let j=null;for(const ep of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+        try{const r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(r.ok){j=await r.json();break;}}catch(e){}}
+      if(!j)throw new Error('no answer');
+      els=(j.elements||[]).map(e=>({n:e.tags&&e.tags.name,k:classify(e.tags),lat:e.lat!=null?e.lat:e.center&&e.center.lat,lng:e.lon!=null?e.lon:e.center&&e.center.lon})).filter(e=>e.n&&e.k&&e.lat!=null&&e.lng!=null);
+      cacheSet(key,els);}catch(e){anchorState='failed';note('OpenStreetMap’s place search didn’t answer, so the street places are examples placed around your home.');return;}}
+  const byK={},seen=new Set();for(const e of els){const id=e.k+'|'+e.n;if(seen.has(id))continue;seen.add(id);const d=Math.hypot((e.lng-HOME.lng)*cosL(),e.lat-HOME.lat);(byK[e.k]=byK[e.k]||[]).push(Object.assign({d},e));}
+  for(const k in byK)byK[k].sort((a,b)=>a.d-b.d);
+  let n=0;for(const id in CAT){const [k,i]=CAT[id];const list=byK[k];if(!list||i>=list.length)continue;const e=list[i];const p=byId[id];const xy=fromLL(e.lng,e.lat);p.x=xy[0];p.y=xy[1];p.anchor={name:e.n,kind:KINDN[k]};n++;}
+  anchorState='done';
+  if(n)note(`${n} street places are pinned at real spots near you, found on OpenStreetMap.`);
+  if(panel.classList.contains('open')&&sel&&byId[sel.id])openPlace(sel);}
+
+/* ---------- the map itself ---------- */
+// Dark streets from CARTO's free basemap, built on OpenStreetMap. If that doesn't load, a light OpenStreetMap style is turned to night with a filter.
+const STYLES=['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json','https://tiles.openfreemap.org/styles/positron'];
+let styleI=0;
+function fallbackStyle(){if(styleI>0||!map)return;styleI=1;mapEl.classList.add('inv');try{map.setStyle(STYLES[1]);}catch(e){}}
+function initMap(){if(typeof maplibregl==='undefined'||!maplibregl.Map){note('The street map couldn’t load. It needs an internet connection, so open this page while you’re online.',true);return;}
+  try{map=new maplibregl.Map({container:'map',style:STYLES[0],center:[HOME.lng,HOME.lat],zoom:isPhone()?12.1:12.7,pitch:72,bearing:-20,maxPitch:78,attributionControl:{compact:true}});}
+  catch(e){map=null;note('The street map couldn’t start in this browser.',true);return;}
+  map.on('style.load',addLayers);
+  map.on('load',()=>{mapReady=true;});
+  map.on('error',()=>{if(!mapReady)fallbackStyle();});
+  setTimeout(()=>{if(!mapReady)fallbackStyle();},9000);
+  map.on('click',e=>{const p=pickAt(e.point.x,e.point.y);if(p)openPlace(p);else if(panel.classList.contains('open'))closePanel();});
+  map.on('mousemove',e=>{hoverPt=[e.point.x,e.point.y];hover=pickAt(e.point.x,e.point.y);map.getCanvas().style.cursor=hover?'pointer':'';});
+  map.on('mouseout',()=>{hover=null;});}
+function addLayers(){
+  // an invisible layer that hands us the map's camera each frame, so the levels sit in true 3D over the streets
+  try{if(!map.getLayer('agent-camera'))map.addLayer({id:'agent-camera',type:'custom',renderingMode:'3d',onAdd(){},render(gl,arg){const m=arg&&arg.length===16?arg:(arg&&arg.defaultProjectionData&&arg.defaultProjectionData.mainMatrix)||(arg&&arg.modelViewProjectionMatrix);if(m&&m.length===16)MAT=m;}});}catch(e){}
+  // raise the buildings where the map has them
+  try{const st=map.getStyle();const src=Object.keys(st.sources||{}).find(k=>st.sources[k].type==='vector');
+    if(src&&!map.getLayer('agent-buildings'))map.addLayer({id:'agent-buildings',type:'fill-extrusion',source:src,'source-layer':'building',minzoom:14,
+      paint:{'fill-extrusion-color':'#2b2755','fill-extrusion-height':['coalesce',['get','render_height'],['get','height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.7}},'agent-camera');}catch(e){}}
+
+/* ---------- input ---------- */
+let hover=null,hoverPt=[0,0];
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=window.innerWidth;H=window.innerHeight;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);}
+function pickAt(x,y){let best=null,bd=1e9;for(const o of SC){if(levelAlpha(o.p.lv)<.5)continue;const d=(o.x-x)**2+(o.y-y)**2;if(d<o.r*o.r&&d<bd){bd=d;best=o.p;}}return best;}
+window.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;
+  if(e.key==='PageUp'||e.key==='w')stepLevel(1);else if(e.key==='PageDown'||e.key==='s')stepLevel(-1);else if(e.key==='Escape'){if(SLOW)slowStop();else closePanel();}});
+let wasPhone=null;window.addEventListener('resize',()=>{resize();if(isPhone()!==wasPhone){wasPhone=isPhone();renderLegend();}});
+panel.addEventListener('submit',e=>{e.preventDefault();const i=document.getElementById('addrI');const v=i&&i.value.trim();if(v)geocode(v).then(ok=>{if(ok)goLevel('street');});});
+
+/* ---------- start ---------- */
+resize();wasPhone=isPhone();renderLevels();renderLegend();renderKnocks();initMap();goLevel('all');
+for(let i=0;i<80;i++)update(.05);
+capEl.hidden=false;document.body.classList.add('capping');
+capEl.innerHTML=`<div class="step">Your town at night</div><h4>The agent layer over your street</h4>
+  <p>Your home sits on your real street. The cloud floats above, the makers’ stars sit on top, and the plumbing runs underneath. Each glowing arc is an agent reaching somewhere, and its spark shows which way it’s going.</p>
+  <div class="row"><button class="btn" data-c="intro-go">Look around</button><button class="btn pri" data-c="intro-slow">Watch one in slow motion</button></div>`;
+geocode(HOME_ADDRESS);
+requestAnimationFrame(t=>{last=t;frame(t);});
+window.__t={PL,byId,BOLTS,HEAT,KNOCKS,ERR,HOME,update,draw,goLevel,stepLevel,openPlace,openDoorKind,slowPicker,slowStart,slowNext,slowStop,runErrandFast,pickAt,SC,proj,geocode,anchorPlaces,get focus(){return focus},get SLOW(){return SLOW},get map(){return map},TARGETS};
+})();
+</script>
+</body>
+</html>
