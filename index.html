@@ -301,11 +301,11 @@ const M_PER=9; // one layout unit is 9 metres
 const HOME={lng:-73.7375,lat:41.0475,match:'pending',label:'',addr:HOME_ADDRESS}; // a starting guess near West Harrison until the address lookup answers
 let focus='all',map=null,MAT=null,useMat=false,zS=1,wC=1,ppm=.1,pitchS=.8,mapReady=false,styleOk=false,mapFailed=false;
 // when the street map can't start (no WebGL), the agent layer is drawn with its own simple camera
-const FB={zc:100,s:1,tzc:100,ts:1};const FBV={all:[100,1],makers:[300,1.05],sky:[150,1.15],street:[0,1.45],under:[-110,1.2]};
+const FB={zc:100,s:1,tzc:100,ts:1,cx:.5,cy:.52,tcx:.5,tcy:.52};let PAD={top:0,left:0,right:0,bottom:0},padKey='';const FBV={all:[100,1],makers:[300,1.05],sky:[150,1.15],street:[0,1.45],under:[-110,1.2]};
 function fbTo(k){const v=FBV[k]||FBV.all;FB.tzc=v[0];FB.ts=v[1];}
 function fbRaw(x,y,z,f){const P=1.05,cy=y*Math.cos(P)-z*Math.sin(P),cz=900-(y*Math.sin(P)+z*Math.cos(P));if(cz<60)return null;return [x*f/cz,cy*f/cz,cz];}
 function fbProj(x,y,z){const f=900*FB.s*Math.min(W,H*1.1)/820;const o=fbRaw(0,0,FB.zc,f),q=fbRaw(x,y,z,f);if(!o||!q)return null;
-  return [W/2+q[0]-o[0],H*.52+q[1]-o[1],FB.s*clamp(900/q[2],.35,3)*.9,q[2]];}
+  return [W*FB.cx+q[0]-o[0],H*FB.cy+q[1]-o[1],FB.s*clamp(900/q[2],.35,3)*.9,q[2]];}
 const mapEl=document.getElementById('map');
 const cosL=()=>Math.cos(HOME.lat*Math.PI/180);
 function toLL(x,y){return [HOME.lng+x*M_PER/(111320*cosL()),HOME.lat-y*M_PER/111320];}
@@ -324,7 +324,9 @@ function proj(x,y,z){if(!map)return mapFailed?fbProj(x,y,z):null;
 const LVVIEW={all:{zoom:12.7,ph:12.1,pitch:72},makers:{zoom:12.5,ph:11.9,pitch:74},sky:{zoom:13,ph:12.4,pitch:72},street:{zoom:14.3,ph:13.7,pitch:55},under:{zoom:13.2,ph:12.6,pitch:40}};
 function mapDim(k){mapEl.style.opacity=k==='under'?'.3':(k==='makers'||k==='sky')?'.65':'1';}
 function goLevel(k,o){focus=k;renderLevels();renderLegend();mapDim(k);fbTo(k);
-  if(!map)return;const v=LVVIEW[k];map.easeTo(Object.assign({center:[HOME.lng,HOME.lat],zoom:isPhone()?v.ph:v.zoom,pitch:v.pitch,duration:reduce?0:1400},o||{}));}
+  if(!map)return;const v=LVVIEW[k];map.easeTo(Object.assign({center:[HOME.lng,HOME.lat],zoom:isPhone()?v.ph:v.zoom,pitch:v.pitch,padding:PAD,duration:reduce?0:1400},o||{}));}
+function setPad(){const open=panel.classList.contains('open');PAD=open?(isPhone()?{top:0,left:0,right:0,bottom:Math.round(panel.offsetHeight)}:{top:0,left:0,bottom:0,right:376}):{top:0,left:0,right:0,bottom:0};
+  FB.tcx=W?(W-PAD.right)/2/W:.5;FB.tcy=H?(.52*(H-PAD.bottom))/H:.52;const k=JSON.stringify(PAD);if(k===padKey)return;padKey=k;if(map&&!SLOW)map.easeTo({padding:PAD,duration:reduce?0:600});}
 const LVORDER=['makers','sky','street','under'];
 function stepLevel(d){const i=focus==='all'?2:LVORDER.indexOf(focus);const j=clamp(i+(d>0?-1:1),0,3);goLevel(LVORDER[j]);}
 const levelAlpha=k=>focus==='all'?1:k===focus?1:.2;
@@ -422,8 +424,8 @@ document.getElementById('slowBtn').onclick=slowPicker;
 
 /* ---------- panel ---------- */
 const panel=document.getElementById('panel');let sel=null;
-function openPanel(h){panel.innerHTML=h;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.classList.add('panel-open');panel.scrollTop=0;}
-function closePanel(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.classList.remove('panel-open');sel=null;}
+function openPanel(h){panel.innerHTML=h;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.classList.add('panel-open');panel.scrollTop=0;setPad();}
+function closePanel(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.classList.remove('panel-open');sel=null;setPad();}
 const headH=(hue,label)=>`<div class="ph"><span class="chip" style="--h:${hue}"><i></i>${esc(label)}</span><button class="x" data-x aria-label="Close">×</button></div>`;
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(Math.round(n));
 function openPlace(p){sel=p;const D=DOORK[p.door];
@@ -448,13 +450,13 @@ function openDoorKind(k){const D=DOORK[k];const list=PL.filter(p=>p.door===k).so
   openPanel(`${headH(D.hue,'Doors')}<h2>${esc(D.n)}</h2><p class="desc">${esc(D.line)}.</p><ul class="facts">${list.map(p=>`<li><button class="lk" data-go="${p.id}">${esc(p.name)}</button>${esc(DOOR[p.id]||p.desc)}</li>`).join('')}</ul>
     <p class="note">From each company’s own pages and news reports, checked Nov 27, 2026.</p>`);}
 panel.addEventListener('click',e=>{if(e.target.closest('[data-x]')){closePanel();return;}if(e.target.closest('[data-slow]')){slowPicker();return;}
-  const g=e.target.closest('[data-go]');if(g){const p=byId[g.dataset.go];goLevel(p.lv,{center:toLL(p.x,p.y)});openPlace(p);}});
-document.getElementById('homeBtn').onclick=()=>{goLevel('street');openPlace(byId.home);};
+  const g=e.target.closest('[data-go]');if(g){const p=byId[g.dataset.go];openPlace(p);goLevel(p.lv,{center:toLL(p.x,p.y)});}});
+document.getElementById('homeBtn').onclick=()=>{openPlace(byId.home);goLevel('street');};
 
 /* ---------- level bar and legend ---------- */
 const levelsEl=document.getElementById('levels'),legendEl=document.getElementById('legend');
-function renderLevels(){levelsEl.innerHTML=`<button class="arr" data-step="1" aria-label="Go up a level">▲</button>`+LVK.map(k=>`<button data-lv="${k}" aria-pressed="${focus===k}"><i style="background:${LV[k].hue}"></i><span class="nm">${esc(LV[k].n)}</span></button>`).join('')+
-  `<button data-lv="all" aria-pressed="${focus==='all'}"><i style="background:linear-gradient(#e7e9ff,#6fd2ff)"></i><span class="nm">All levels</span></button><button class="arr" data-step="-1" aria-label="Go down a level">▼</button>`;}
+function renderLevels(){levelsEl.innerHTML=`<button class="arr" data-step="1" aria-label="Go up a level">▲</button>`+LVK.map(k=>`<button data-lv="${k}" aria-label="${esc(LV[k].n)}" aria-pressed="${focus===k}"><i style="background:${LV[k].hue}"></i><span class="nm">${esc(LV[k].n)}</span></button>`).join('')+
+  `<button data-lv="all" aria-label="All levels" aria-pressed="${focus==='all'}"><i style="background:linear-gradient(#e7e9ff,#6fd2ff)"></i><span class="nm">All levels</span></button><button class="arr" data-step="-1" aria-label="Go down a level">▼</button>`;}
 levelsEl.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(b){goLevel(b.dataset.lv);return;}const s=e.target.closest('[data-step]');if(s)stepLevel(+s.dataset.step);});
 const LEGK=['boom','ck','hand','look','open','gate','dark','home'];
 function renderLegend(){const head=isPhone()?`<button class="ttl" data-leg aria-expanded="${legendEl.classList.contains('open')}">Doors<span class="chev">▾</span></button>`:`<span class="ttl">Doors</span>`;
@@ -533,7 +535,7 @@ function draw(){setupView();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,
 }
 
 /* ---------- loop ---------- */
-function update(dt){clock+=dt;const ek=1-Math.exp(-dt*3);FB.zc+=(FB.tzc-FB.zc)*ek;FB.s+=(FB.ts-FB.s)*ek;
+function update(dt){clock+=dt;const ek=1-Math.exp(-dt*3);FB.zc+=(FB.tzc-FB.zc)*ek;FB.s+=(FB.ts-FB.s)*ek;FB.cx+=(FB.tcx-FB.cx)*ek;FB.cy+=(FB.tcy-FB.cy)*ek;
   if(!SLOW)spawn(dt);
   for(let i=BOLTS.length-1;i>=0;i--){const b=BOLTS[i];b.t+=dt;if(!b.arrived&&b.t>=b.travel){b.arrived=true;b.b.hit=1;}if(b.t>b.life)BOLTS.splice(i,1);}
   const dk=Math.exp(-dt/25);hmax*=dk;if(hmax<1)hmax=1;for(const [key,h] of HEAT)HEAT.set(key,h*dk);
@@ -635,7 +637,7 @@ function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=window.innerWidth
 function pickAt(x,y){let best=null,bd=1e9;for(const o of SC){if(levelAlpha(o.p.lv)<.5)continue;const d=(o.x-x)**2+(o.y-y)**2;if(d<o.r*o.r&&d<bd){bd=d;best=o.p;}}return best;}
 window.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;
   if(e.key==='PageUp'||e.key==='w')stepLevel(1);else if(e.key==='PageDown'||e.key==='s')stepLevel(-1);else if(e.key==='Escape'){if(SLOW)slowStop();else closePanel();}});
-let wasPhone=null;window.addEventListener('resize',()=>{resize();if(isPhone()!==wasPhone){wasPhone=isPhone();renderLegend();}});
+let wasPhone=null;window.addEventListener('resize',()=>{resize();setPad();if(isPhone()!==wasPhone){wasPhone=isPhone();renderLegend();}});
 panel.addEventListener('submit',e=>{e.preventDefault();const i=document.getElementById('addrI');const v=i&&i.value.trim();if(v)geocode(v).then(ok=>{if(ok)goLevel('street');});});
 
 /* ---------- start ---------- */
