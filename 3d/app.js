@@ -110,6 +110,9 @@ export async function start() {
     setTimeout(() => flyToLayer('overview'), 600);
   } catch (e) {
     console.error(e);
-    status('Something went wrong: ' + (e && e.message ? e.message : e));
+    const msg = e && e.message ? e.message : String(e);
+    status(/^\{/.test(msg) || /webgl/i.test(msg) && msg.length > 200
+      ? 'This browser couldn’t start the 3D map. Try another browser, or use the 2D map.'
+      : 'Something went wrong: ' + msg);
   }
 }

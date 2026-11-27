@@ -208,6 +208,9 @@ function resize() {
 }
 
 /* ---------- map ---------- */
+function hasWebGL() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
 function addLayers() {
   // an invisible layer that hands us the camera each frame
   try {
@@ -244,6 +247,7 @@ export async function createScene(container, loadedCity, { onSelect } = {}) {
   city = loadedCity;
   onPick = onSelect || onPick;
   if (typeof maplibregl === 'undefined') throw new Error('The map library couldn’t load. This page needs an internet connection.');
+  if (!hasWebGL()) throw new Error('This browser can’t draw 3D maps, because WebGL is turned off or not supported. Try Chrome, Safari or Firefox on a recent phone or computer, or use the 2D map.');
   const mapEl = document.createElement('div'); mapEl.className = 'map-base';
   canvas = document.createElement('canvas'); canvas.className = 'agent-layer';
   container.append(mapEl, canvas);
