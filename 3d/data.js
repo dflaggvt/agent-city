@@ -1,6 +1,6 @@
 // Agent City 3D: data loading.
 // Reads agent-city.json, checks it, and works out a lat/lng/altitude for every node.
-// Nothing here knows about Google Maps, so the same data can feed any renderer.
+// Nothing here knows about the map library, so the same data can feed any renderer.
 
 const GEO_CACHE_KEY = 'agent-city-3d-geo-v1';
 

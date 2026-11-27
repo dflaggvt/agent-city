@@ -101,7 +101,7 @@ export async function start() {
   try {
     status('Loading the agent layer…');
     state.city = await loadAgentCity('3d/agent-city.json', status);
-    status('Loading Google’s 3D city…');
+    status('Loading the 3D map…');
     await createScene($('#map'), state.city, { onSelect: n => openCard(n) });
     wire();
     refresh();
