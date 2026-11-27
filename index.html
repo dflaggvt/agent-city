@@ -424,7 +424,7 @@ document.getElementById('slowBtn').onclick=slowPicker;
 
 /* ---------- panel ---------- */
 const panel=document.getElementById('panel');let sel=null;
-function openPanel(h){panel.innerHTML=h;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.classList.add('panel-open');panel.scrollTop=0;setPad();}
+function openPanel(h){if(!SLOW&&!capEl.hidden){capEl.hidden=true;document.body.classList.remove('capping');}panel.innerHTML=h;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.classList.add('panel-open');panel.scrollTop=0;setPad();}
 function closePanel(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.classList.remove('panel-open');sel=null;setPad();}
 const headH=(hue,label)=>`<div class="ph"><span class="chip" style="--h:${hue}"><i></i>${esc(label)}</span><button class="x" data-x aria-label="Close">×</button></div>`;
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(Math.round(n));
